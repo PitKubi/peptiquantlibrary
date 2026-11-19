@@ -66,10 +66,23 @@ TEMPLATES = [{
 
 # The catalog is a few thousand rows: SQLite keeps the whole instance a single
 # directory that can be copied to another server as-is ("moved in an instant").
+#
+# WAL so a long sync_catalog never blocks the site: in the default rollback
+# journal every web request waited on the sync's write lock and 500'd for the
+# whole run (2026-11-19, a 576-lot drop took peptiquantlibrary.com down for
+# 6+ minutes). With WAL readers keep serving the last committed snapshot.
+# WAL persists in the file, so the first connection after deploy converts it.
+# Copying the instance now means copying db.sqlite3-wal/-shm too (or running
+# PRAGMA wal_checkpoint(TRUNCATE) first). busy_timeout covers the remaining
+# writer-vs-writer waits (sync vs session/quote writes) and stays well under
+# gunicorn's 60 s worker timeout.
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': os.environ.get('PQL_DB_PATH', str(BASE_DIR / 'db.sqlite3')),
+        'OPTIONS': {
+            'init_command': 'PRAGMA journal_mode=WAL; PRAGMA busy_timeout=20000',
+        },
     }
 }
 

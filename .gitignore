@@ -1,7 +1,7 @@
 .venv/
 __pycache__/
 *.pyc
-db.sqlite3
+db.sqlite3*
 static_root/
 logs/
 .deploy.env

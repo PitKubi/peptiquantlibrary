@@ -1,7 +1,9 @@
 import json
+import os
 import tempfile
 
-from django.test import TestCase, override_settings
+from django.db import connections
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from .annotation import assignment_from_matches, match_peptides
 from .models import (FastaAnnotation, PublicPeptide, QuoteRequest,
@@ -825,3 +827,23 @@ class XlsxEligibilityTests(TestCase):
             list(PublicPeptide.objects.values_list('peptide_sequence',
                                                    flat=True)),
             ['AGLQFPVGR'])
+
+
+class SqliteConcurrencyTests(SimpleTestCase):
+    """The test runner uses an in-memory DB, where WAL is impossible, so open a
+    real file through the configured backend: a sync must never lock the site
+    out again (2026-11-19 outage)."""
+
+    def test_fresh_file_connection_uses_wal_and_busy_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings_dict = dict(connections.settings['default'],
+                                 NAME=os.path.join(tmp, 'fresh.sqlite3'))
+            wrapper = connections['default'].__class__(settings_dict, alias='wal_probe')
+            try:
+                with wrapper.cursor() as cursor:
+                    cursor.execute('PRAGMA journal_mode')
+                    self.assertEqual(cursor.fetchone()[0], 'wal')
+                    cursor.execute('PRAGMA busy_timeout')
+                    self.assertEqual(cursor.fetchone()[0], 20000)
+            finally:
+                wrapper.close()
