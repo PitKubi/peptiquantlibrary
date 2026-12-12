@@ -1,11 +1,11 @@
-<table>
-<tr><th>Pathway</th><th>Proteins covered</th><th>Sub-pathways</th></tr>
+<table class="stack pathway-rows">
+<tr class="head"><th>Pathway</th><th>Proteins covered</th><th></th></tr>
 {% for pathway in pathways %}
 <tr>
   <td><a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a></td>
   <td class="num">{{ pathway.protein_monitorable }} / {{ pathway.protein_total }}</td>
-  <td>{% if pathway.has_children %}<a href="/pathways/?species={{ pathway.species|urlencode }}&amp;under={{ pathway.stable_id }}"
-       title="Sub-pathways of {{ pathway.name }}">open</a>{% endif %}</td>
+  <td{% if not pathway.has_children %} class="blank"{% endif %}>{% if pathway.has_children %}<a href="/pathways/?species={{ pathway.species|urlencode }}&amp;under={{ pathway.stable_id }}"
+       title="Sub-pathways of {{ pathway.name }}">Sub-pathways</a>{% endif %}</td>
 </tr>
 {% endfor %}
 </table>

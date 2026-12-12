@@ -52,11 +52,11 @@
 <input type="hidden" name="action" value="add">
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
 <p class="note">{{ page.paginator.count }} peptide{{ page.paginator.count|pluralize }}.
-Tick rows, or the header box for the whole page, and
-<button class="small" type="submit">Add to your list</button>.
-Click a sequence for details; click &#10697; or any other value to copy it.</p>
+<span class="hint">Tick rows, or the header box for the whole page, and</span>
+<button class="small" type="submit">Add to your list</button><span class="hint">.
+Click a sequence for details; click &#10697; or any other value to copy it.</span></p>
 <div class="table-scroll">
-<table class="stack">
+<table class="stack peptide-rows">
 <tr class="head"><th><input type="checkbox" id="check-page" title="Select all on this page"></th>
     <th>Peptide</th><th>Gene</th><th>UniProt</th>
     <th>Protein</th><th>WT/MT</th><th>Kit</th>

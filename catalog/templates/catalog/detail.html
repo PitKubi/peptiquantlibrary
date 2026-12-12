@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="seq copy" style="font-size:24px">{{ peptide.peptide_sequence }}</h1>
 <p class="note">Click any value to copy it.</p>
-<table style="max-width:680px">
+<table class="facts" style="max-width:680px">
   {% if peptide.gene_name %}<tr><th>Gene</th>
       <td><span class="copy">{{ peptide.gene_name }}</span></td></tr>{% endif %}
   {% if peptide.protein_name %}<tr><th>Protein</th>
@@ -18,7 +18,7 @@
   {% if peptide.kit_names %}<tr><th>Kit</th>
       <td>{{ peptide.kit_names }}</td></tr>{% endif %}
   {% if peptide.pathways %}<tr><th>Pathways</th>
-      <td>{% for pathway in peptide.pathways %}<a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+      <td class="pathway-links">{% for pathway in peptide.pathways %}<a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a>{% endfor %}</td></tr>{% endif %}
   {% if peptide.tissues %}<tr><th title="Mouse tissues and cell lines with this peptide as a doublet in SysQuan">Tissues</th>
       <td>{% for t in peptide.tissues %}{{ t.tissue }} ({{ t.species }}){% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
   <tr><th>SIS (labeled)</th><td>

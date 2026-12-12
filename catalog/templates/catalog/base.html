@@ -81,27 +81,73 @@ details.more summary { cursor: pointer; color: var(--navy-2); font-weight: 600;
 details.more ul { margin: 4px 0 0; padding: 0; list-style: none;
   white-space: normal; min-width: 240px; }
 details.more li { margin: 2px 0; }
+.pathway-links a { display: block; padding: 2px 0; }
+td[data-label="UniProt"], td[data-label="WT/MT"] { white-space: nowrap; }
 footer { border-top: 1px solid var(--line); margin-top: 40px; background: var(--bg-soft); }
 footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size: 13px;
   display: flex; gap: 24px; flex-wrap: wrap; }
 @media (max-width: 760px) {
-  header img.logo { height: 30px; }
-  header .inner { gap: 12px; }
-  header nav { gap: 14px; flex-wrap: wrap; }
-  /* A twelve-column table cannot be read on a phone: each row becomes a
-     block that names every value, so no column has to be dropped. */
-  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: auto; }
+  /* Phone header: logo and list button on one line, the sections below it. */
+  header .inner { gap: 8px 12px; padding: 8px 14px 0; }
+  header img.logo { height: 26px; }
+  header a.cart { padding: 6px 12px; }
+  header nav { order: 3; flex: 1 0 100%; gap: 0; justify-content: space-between;
+    border-top: 1px solid var(--line); overflow-x: auto; }
+  header nav a { padding: 10px 2px; white-space: nowrap; }
+  .hero .inner { padding: 16px 14px; }
+  .hero h1 { font-size: 21px; }
+  .hero .note { font-size: 13px; }
+  .hero .stats { gap: 22px; margin-top: 10px; }
+  .hero .stats b { font-size: 19px; }
+  main { padding: 14px 14px 56px; }
+  .controls select, .controls button { flex: 1; }
+  input[type=text].grow { min-width: 0; flex: 1 0 100%; }
+  .hint { display: none; }
+
+  /* A twelve-column table cannot be read on a phone. Each row becomes a
+     compact block that still carries every value, so nothing is dropped. */
+  table.stack, table.stack tbody { display: block; }
   table.stack tr.head { display: none; }
-  table.stack tr { border: 1px solid var(--line); border-radius: 8px; background: #fff;
-    margin: 0 0 10px; padding: 8px 12px; }
+  table.stack tr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    margin: 0 0 8px; padding: 10px 12px; }
   table.stack tr:hover td { background: transparent; }
-  table.stack td { border: 0; padding: 3px 0; display: flex; gap: 10px; align-items: baseline; }
-  table.stack td:empty, table.stack td.blank { display: none; }
-  table.stack td:first-child { float: left; margin-right: 10px; }
-  table.stack td:nth-child(2) { font-size: 16px; font-weight: 600; padding-bottom: 6px; }
-  table.stack td[data-label]::before { content: attr(data-label); flex: 0 0 76px;
-    font-size: 12px; font-weight: 600; color: var(--navy); }
+  table.stack td { display: block; border: 0; padding: 0; font-size: 13px; }
+  table.stack td.blank { display: none; }
+  table.stack tr::before, table.stack tr::after { content: ""; flex-basis: 100%; height: 0; }
   table.stack .trunc { max-width: none; white-space: normal; }
+
+  table.peptide-rows td:nth-child(1) { order: 1; }
+  table.peptide-rows td:nth-child(2) { order: 2; flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
+  table.peptide-rows td:nth-child(2) .seq { white-space: normal; word-break: break-all; }
+  table.peptide-rows td:nth-child(3) { order: 3; font-size: 15px; font-weight: 700; color: var(--navy); }
+  table.peptide-rows td:nth-child(4) { order: 4; font-size: 14px; }
+  table.peptide-rows td:nth-child(5) { order: 5; flex-basis: 100%; font-size: 14px; }
+  table.peptide-rows td:nth-child(6), table.peptide-rows td:nth-child(7),
+  table.peptide-rows td:nth-child(8) { order: 6; }
+  table.peptide-rows tr::before { order: 7; }
+  table.peptide-rows td:nth-child(9), table.peptide-rows td:nth-child(10) { order: 8; }
+  table.peptide-rows td:has(details[open]) { flex-basis: 100%; }
+  table.peptide-rows tr::after { order: 9; }
+  table.peptide-rows td:nth-child(11), table.peptide-rows td:nth-child(12) { order: 10; margin-top: 3px; }
+  table.peptide-rows td[data-label="Pathways"], table.peptide-rows td[data-label="Tissues"],
+  table.peptide-rows td[data-label="SIS"], table.peptide-rows td[data-label="NAT"] {
+    display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  table.peptide-rows td[data-label="Pathways"]::before, table.peptide-rows td[data-label="Tissues"]::before,
+  table.peptide-rows td[data-label="SIS"]::before, table.peptide-rows td[data-label="NAT"]::before {
+    content: attr(data-label); font-weight: 600; color: var(--navy); }
+  table.stack.peptide-rows td.blank { display: none; }
+  table.peptide-rows details.more { flex: 1; }
+  table.peptide-rows details.more li { padding: 4px 0; font-size: 14px; }
+
+  table.pathway-rows td:nth-child(1) { flex-basis: 100%; font-size: 15px; font-weight: 600; }
+  table.pathway-rows td:nth-child(2) { font-size: 14px; }
+  table.pathway-rows td:nth-child(2)::after { content: " proteins"; }
+  table.pathway-rows td:nth-child(3) { margin-left: auto; font-size: 14px; }
+  table.pathway-rows tr::before, table.pathway-rows tr::after { display: none; }
+
+  table.facts th { width: 104px; white-space: normal; vertical-align: top; font-size: 13px; }
+  footer .inner { gap: 6px 18px; }
 }
 </style>
 </head>
@@ -114,8 +160,8 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
     <a href="/pathways/">Pathways</a>
     <a href="/about/">About</a>
     <a class="ext" href="https://peptiquantonco.com" rel="noopener">PeptiQuant Onco</a>
-    <a class="cart" href="/request/">Your list{% if selection_count %} ({{ selection_count }}){% endif %}</a>
   </nav>
+  <a class="cart" href="/request/">Your list{% if selection_count %} ({{ selection_count }}){% endif %}</a>
 </div></header>
 {% block hero %}{% endblock %}
 <main>{% block content %}{% endblock %}</main>
