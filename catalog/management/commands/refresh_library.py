@@ -1,3 +1,7 @@
+import fcntl
+import os
+
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
@@ -16,6 +20,17 @@ class Command(BaseCommand):
             'Exits non-zero when any step failed.')
 
     def handle(self, *args, **options):
+        # The schedule and the admin API can both start an update; two at
+        # once would write the same mirror tables and diagram files.
+        lock_path = os.path.join(settings.BASE_DIR, 'refresh_library.lock')
+        with open(lock_path, 'w') as lock_file:
+            try:
+                fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise CommandError('a library update is already running')
+            self._run_every_step()
+
+    def _run_every_step(self):
         failures = []
         for name, step_options in REFRESH_STEPS:
             try:

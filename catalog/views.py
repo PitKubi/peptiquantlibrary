@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Case, Q, Value, When
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      QuoteRequestItem, SyncRun)
@@ -16,7 +17,8 @@ from .tissues import (sequences_measured_in, tissue_names,
                       tissues_by_sequence)
 from .pathways import (accessions_in_pathways_named, ancestor_trail,
                        child_pathways,
-                       most_specific_pathways_by_accession, pathway_proteins,
+                       most_specific_pathways_by_accession,
+                       pathway_peptide_ids, pathway_proteins,
                        pathway_species, pathways_matching,
                        pathways_with_coverage, top_level_pathways)
 
@@ -267,9 +269,9 @@ def pathway_detail(request, stable_id):
         'monitorable_proteins': monitorable,
         'protein_total': len(proteins),
         'other_proteins': [p for p in proteins if not p['peptides']],
-        'addable_peptide_ids': [peptide.id for protein in monitorable
-                                for peptide in protein['peptides']
-                                if not peptide.in_list],
+        'addable_peptide_count': sum(
+            not peptide.in_list for protein in monitorable
+            for peptide in protein['peptides']),
         'selection_count': len(_selection(request)),
     })
 
@@ -286,16 +288,18 @@ def pathway_diagram_svg(request, stable_id):
 
 
 def selection(request):
-    """Session-backed 'Your list'. action=add|remove|clear; add takes the
-    peptide checkboxes of the submitting form, remove a single id."""
+    """Session-backed 'Your list'. action=add|add_pathway|remove|clear; add
+    takes the peptide checkboxes of the submitting form, add_pathway every
+    peptide of the named pathway, remove a single id."""
     if request.method != 'POST':
         return redirect('search')
     action = request.POST.get('action', 'add')
     current = _selection(request)
     if action == 'add':
-        for peptide_id in request.POST.getlist('peptide'):
-            if peptide_id.isdigit() and int(peptide_id) not in current:
-                current.append(int(peptide_id))
+        current = _with_added(current, _posted_peptide_ids(request))
+    elif action == 'add_pathway':
+        pathway = get_object_or_404(Pathway, pk=request.POST.get('pathway'))
+        current = _with_added(current, pathway_peptide_ids(pathway))
     elif action == 'remove':
         peptide_id = request.POST.get('peptide', '')
         if peptide_id.isdigit() and int(peptide_id) in current:
@@ -304,9 +308,26 @@ def selection(request):
         current = []
     request.session[SELECTION_SESSION_KEY] = current
     next_url = request.POST.get('next', '')
-    if next_url.startswith('/'):
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts=None):
         return redirect(next_url)
-    return redirect('quote_request' if action != 'add' else 'search')
+    return redirect('search' if action in ('add', 'add_pathway')
+                    else 'quote_request')
+
+
+def _posted_peptide_ids(request):
+    # A pathway page can hold more peptide checkboxes than Django accepts as
+    # separate form fields (1,656 on Metabolism), so its script posts the
+    # ticked ids joined in one field; plain checkbox posts still arrive as
+    # a list.
+    posted = request.POST.getlist('peptide')
+    posted += request.POST.get('peptide_ids', '').split(',')
+    return [int(value) for value in posted if value.isdigit()]
+
+
+def _with_added(current, peptide_ids):
+    already = set(current)
+    return current + [peptide_id for peptide_id in dict.fromkeys(peptide_ids)
+                      if peptide_id not in already]
 
 
 def quote_request(request):

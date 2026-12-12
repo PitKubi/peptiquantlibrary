@@ -985,13 +985,24 @@ class PathwayPageTests(TestCase):
 
     def test_add_all_puts_the_pathway_peptides_in_the_list(self):
         response = self.client.get('/pathways/R-HSA-2/')
-        ids = response.context['addable_peptide_ids']
-        self.assertEqual(len(ids), 1)
-        self.client.post('/selection/', {'action': 'add', 'peptide': ids,
+        self.assertEqual(response.context['addable_peptide_count'], 1)
+        self.client.post('/selection/', {'action': 'add_pathway',
+                                         'pathway': 'R-HSA-2',
                                          'next': '/pathways/R-HSA-2/'})
         response = self.client.get('/pathways/R-HSA-2/')
-        self.assertEqual(response.context['addable_peptide_ids'], [])
+        self.assertEqual(response.context['addable_peptide_count'], 0)
         self.assertContains(response, 'class="inlist"')
+
+    def test_selected_peptides_arrive_joined_in_one_field(self):
+        peptide_id = PublicPeptide.objects.get().id
+        self.client.post('/selection/', {'action': 'add',
+                                         'peptide_ids': f'{peptide_id},{peptide_id}'})
+        self.assertEqual(self.client.session['selection'], [peptide_id])
+
+    def test_next_cannot_leave_the_site(self):
+        response = self.client.post('/selection/', {
+            'action': 'add', 'next': '//example.com/x'})
+        self.assertEqual(response.headers['Location'], '/')
 
     def test_list_shows_top_level_then_children_with_coverage(self):
         listed = list(self.client.get('/pathways/').context['page'])

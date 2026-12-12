@@ -39,7 +39,6 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
 .protein-table tr.monitorable td:first-child { border-left: 4px solid var(--navy-2); }
 .protein-table .gene { font-weight: 700; color: var(--navy); white-space: nowrap; }
 .protein-table .acc { white-space: nowrap; }
-.protein-table tr:target td { background: #fff7d6; }
 .peptides { list-style: none; margin: 0; padding: 0; }
 .peptides li { display: flex; gap: 8px; align-items: center; min-height: 26px; white-space: nowrap; }
 .peptides .forms { margin-left: auto; padding-left: 12px; display: flex; gap: 4px; }
@@ -128,6 +127,7 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
 {% csrf_token %}
 <input type="hidden" name="action" value="add">
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
+<input type="hidden" name="peptide_ids" id="peptide-ids">
 <div class="table-scroll">
 <table class="protein-table" id="protein-table">
 <tr class="head"><th></th><th>Gene</th><th>Peptides</th><th>UniProt</th><th>Protein</th></tr>
@@ -171,14 +171,14 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
 
 <form method="post" action="/selection/" id="add-all">
 {% csrf_token %}
-<input type="hidden" name="action" value="add">
+<input type="hidden" name="action" value="add_pathway">
+<input type="hidden" name="pathway" value="{{ pathway.stable_id }}">
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
-{% for peptide_id in addable_peptide_ids %}<input type="hidden" name="peptide" value="{{ peptide_id }}">{% endfor %}
 </form>
 {% if monitorable_proteins %}
 <div class="addbar">
   <button type="submit" form="add-selected" id="add-selected-button" disabled>Add selected (<span id="selected-count">0</span>)</button>
-  <button type="submit" form="add-all" {% if not addable_peptide_ids %}disabled{% endif %}>Add all ({{ addable_peptide_ids|length }})</button>
+  <button type="submit" form="add-all" {% if not addable_peptide_count %}disabled{% endif %}>Add all ({{ addable_peptide_count }})</button>
 </div>
 {% endif %}
 
@@ -206,8 +206,14 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
     boxes.forEach(function (box) { if (box.checked) ticked += 1; });
     count.textContent = ticked;
     addSelected.disabled = ticked === 0;
-    checkAll.checked = boxes.length > 0 && ticked === boxes.length;
-    checkAll.indeterminate = ticked > 0 && ticked < boxes.length;
+    var shown = 0, shownTicked = 0;
+    boxes.forEach(function (box) {
+      if (box.closest('tr.protein').hidden) return;
+      shown += 1;
+      if (box.checked) shownTicked += 1;
+    });
+    checkAll.checked = shown > 0 && shownTicked === shown;
+    checkAll.indeterminate = shownTicked > 0 && shownTicked < shown;
     table.querySelectorAll('tr.monitorable').forEach(function (row) {
       var own = peptideBoxes(row), on = 0;
       own.forEach(function (box) { if (box.checked) on += 1; });
@@ -236,7 +242,16 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
     if (diagram && view !== 'box') {
       diagram.querySelectorAll('.glyph.picked').forEach(function (g) { g.classList.remove('picked'); });
     }
+    refreshCounts();
   }
+  document.getElementById('add-selected').addEventListener('submit', function () {
+    var ticked = [];
+    peptideBoxes().forEach(function (box) {
+      if (box.checked) ticked.push(box.value);
+      box.disabled = true;
+    });
+    document.getElementById('peptide-ids').value = ticked.join(',');
+  });
   viewButtons.forEach(function (button) {
     button.addEventListener('click', function () {
       view = view === button.dataset.view ? null : button.dataset.view;
@@ -292,10 +307,7 @@ button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
       row.addEventListener('mouseleave', function () { mark(row, false); });
     });
   }
-  var target = location.hash && document.getElementById(location.hash.slice(1));
-  if (target && target.classList.contains('protein')) view = 'all';
   render();
-  refreshCounts();
 })();
 </script>
 {% endblock %}

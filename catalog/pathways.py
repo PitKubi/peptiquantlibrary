@@ -138,3 +138,9 @@ def accessions_in_pathways_named(keyword):
     return PathwayProtein.objects.filter(
         Q(pathway__name__icontains=keyword)
         | Q(pathway__stable_id__iexact=keyword)).values('accession')
+
+
+def pathway_peptide_ids(pathway):
+    return PublicPeptide.objects.filter(
+        uniprot_id__in=PathwayProtein.objects.filter(pathway=pathway)
+        .values('accession')).values_list('id', flat=True)

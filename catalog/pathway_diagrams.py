@@ -160,8 +160,12 @@ def store_diagram(stable_id, release, layout, graph, svg):
     if view_box is None:
         raise ValueError(f'{stable_id}: exported SVG has no viewBox')
     os.makedirs(settings.PQL_DIAGRAM_DIR, exist_ok=True)
-    with gzip.open(diagram_svg_path(stable_id), 'wb') as svg_file:
+    # Written beside the final name and moved into place, so a run that is
+    # killed half way never leaves a truncated file for the page to serve.
+    final_path = diagram_svg_path(stable_id)
+    with gzip.open(final_path + '.part', 'wb') as svg_file:
         svg_file.write(svg)
+    os.replace(final_path + '.part', final_path)
     PathwayDiagram.objects.update_or_create(
         stable_id=stable_id,
         defaults={'release': release,
