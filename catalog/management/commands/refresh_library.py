@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 REFRESH_STEPS = [
     ('sync_catalog', {'from_db': True}),
     ('refresh_pathways', {}),
+    ('refresh_pathway_diagrams', {}),
     ('refresh_tissues', {}),
 ]
 

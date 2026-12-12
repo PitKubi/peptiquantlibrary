@@ -8,6 +8,15 @@ tr.protein > td { vertical-align: top; }
 table.peptides { width: auto; margin: 6px 0 4px; }
 table.peptides td { border: 0; padding: 2px 14px 2px 0; }
 tr.protein:hover table.peptides td { background: transparent; }
+.diagram { border: 1px solid var(--line); border-radius: 6px; background: #fff;
+  overflow: auto; max-height: 72vh; }
+.diagram svg { display: block; width: 100%; height: auto; }
+.glyph { fill: transparent; stroke: none; cursor: pointer; pointer-events: all; }
+.glyph.covered { fill: rgba(30, 58, 138, .16); stroke: var(--navy-2); stroke-width: 3; }
+.glyph:hover, .glyph:focus, .glyph.hot { stroke: var(--ink); stroke-width: 4; outline: none; }
+.glyph.picked { stroke: var(--ink); stroke-width: 5; }
+.glyph-count { font: 700 12px Inter, sans-serif; fill: var(--navy); paint-order: stroke;
+  stroke: #fff; stroke-width: 3px; pointer-events: none; }
 .addbar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line);
   padding: 10px 0; margin-top: 14px; display: flex; gap: 12px; align-items: center; }
 </style>
@@ -27,12 +36,41 @@ tr.protein:hover table.peptides td { background: transparent; }
 </div>
 {% endif %}
 
+{% if diagram %}
+<h2>Diagram</h2>
+<div class="controls">
+  <button type="button" class="small" id="zoom-out" title="Zoom out">&minus;</button>
+  <button type="button" class="small" id="zoom-in" title="Zoom in">+</button>
+  <button type="button" class="small" id="zoom-fit">Fit</button>
+  {% if diagram.drawn_in %}<span>Drawn within <a href="/pathways/{{ diagram.drawn_in.stable_id }}/">{{ diagram.drawn_in.name }}</a></span>{% endif %}
+</div>
+<div class="diagram" id="diagram">
+<svg viewBox="{{ diagram.view_box }}" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="{{ pathway.name }} pathway diagram">
+  <image href="/pathways/diagram/{{ diagram.stable_id }}.svg" x="{{ diagram.min_x }}" y="{{ diagram.min_y }}"
+         width="{{ diagram.width }}" height="{{ diagram.height }}"/>
+  {% for glyph in diagram.glyphs %}
+  {% if glyph.pathway %}<a href="/pathways/{{ glyph.pathway }}/">{% endif %}
+  <rect class="glyph{% if glyph.covered %} covered{% endif %}" x="{{ glyph.x }}" y="{{ glyph.y }}"
+        width="{{ glyph.width }}" height="{{ glyph.height }}" rx="6"
+        {% if not glyph.pathway %}tabindex="0" data-accessions="{{ glyph.accession_list }}"{% endif %}>
+    <title>{{ glyph.covered }} / {{ glyph.total }} proteins covered</title></rect>
+  {% if glyph.pathway %}</a>{% endif %}
+  {% if glyph.covered %}<text class="glyph-count" x="{{ glyph.x }}" y="{{ glyph.label_y }}">{{ glyph.covered }}/{{ glyph.total }}</text>{% endif %}
+  {% endfor %}
+</svg>
+</div>
+<p class="note">Diagram: <a href="https://reactome.org/content/detail/{{ diagram.stable_id }}" rel="noopener">Reactome</a>,
+  <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>; coverage highlighting added.</p>
+{% endif %}
+
 <h2>Proteins</h2>
 <div class="controls">
   <input type="text" id="protein-filter" placeholder="Filter gene, protein or accession">
   {% if monitorable_only %}<a href="/pathways/{{ pathway.stable_id }}/">All proteins ({{ protein_total }})</a>
   {% else %}<a href="?monitorable=1">Covered only ({{ protein_monitorable }})</a>{% endif %}
   <label><input type="checkbox" id="check-all"> Select all peptides</label>
+  <a href="#proteins" id="show-all-proteins" hidden>All proteins</a>
 </div>
 <form method="post" action="/selection/" id="add-selected">
 {% csrf_token %}
@@ -122,6 +160,49 @@ tr.protein:hover table.peptides td { background: transparent; }
       row.hidden = needle !== '' && text.toLowerCase().indexOf(needle) < 0;
     });
   });
+  function showOnly(accessions) {
+    table.querySelectorAll('tr.protein').forEach(function (row) {
+      var shown = !accessions || accessions.indexOf(row.id) >= 0;
+      row.hidden = !shown;
+      var details = row.querySelector('details');
+      if (details && accessions) details.open = shown;
+    });
+    document.getElementById('show-all-proteins').hidden = !accessions;
+  }
+  var diagram = document.getElementById('diagram');
+  if (diagram) {
+    var svg = diagram.querySelector('svg'), zoom = 1;
+    function pick(glyph) {
+      diagram.querySelectorAll('.glyph.picked').forEach(function (g) { g.classList.remove('picked'); });
+      glyph.classList.add('picked');
+      showOnly(glyph.dataset.accessions.split(' '));
+      table.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
+    diagram.addEventListener('click', function (event) {
+      if (event.target.dataset && event.target.dataset.accessions) pick(event.target);
+    });
+    diagram.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && event.target.dataset.accessions) pick(event.target);
+    });
+    document.getElementById('show-all-proteins').addEventListener('click', function (event) {
+      event.preventDefault();
+      diagram.querySelectorAll('.glyph.picked').forEach(function (g) { g.classList.remove('picked'); });
+      showOnly(null);
+    });
+    function setZoom(value) { zoom = value; svg.style.width = (zoom * 100) + '%'; }
+    document.getElementById('zoom-in').addEventListener('click', function () { setZoom(zoom * 1.25); });
+    document.getElementById('zoom-out').addEventListener('click', function () { setZoom(zoom / 1.25); });
+    document.getElementById('zoom-fit').addEventListener('click', function () { setZoom(1); });
+    function mark(row, on) {
+      diagram.querySelectorAll('.glyph[data-accessions]').forEach(function (glyph) {
+        if (glyph.dataset.accessions.split(' ').indexOf(row.id) >= 0) glyph.classList.toggle('hot', on);
+      });
+    }
+    table.querySelectorAll('tr.protein').forEach(function (row) {
+      row.addEventListener('mouseenter', function () { mark(row, true); });
+      row.addEventListener('mouseleave', function () { mark(row, false); });
+    });
+  }
   if (location.hash) {
     var target = document.getElementById(location.hash.slice(1));
     var details = target && target.querySelector('details');

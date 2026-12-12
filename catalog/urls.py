@@ -6,6 +6,8 @@ urlpatterns = [
     path('', views.search, name='search'),
     path('peptide/<str:sequence>/', views.peptide_detail, name='peptide_detail'),
     path('pathways/', views.pathways, name='pathways'),
+    path('pathways/diagram/<str:stable_id>.svg', views.pathway_diagram_svg,
+         name='pathway_diagram_svg'),
     path('pathways/<str:stable_id>/', views.pathway_detail,
          name='pathway_detail'),
     path('selection/', views.selection, name='selection'),

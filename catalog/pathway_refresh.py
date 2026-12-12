@@ -2,6 +2,7 @@
 public species, how they nest, and which proteins take part in each. Nothing
 about the library is stored here, so the mirror only changes when Reactome
 publishes a release."""
+import json
 import time
 import urllib.request
 
@@ -17,6 +18,9 @@ from .publish import PUBLIC_SPECIES, normalize_species
 REACTOME_RELEASE_URL = 'https://reactome.org/ContentService/data/database/version'
 # Versioned folder, not /current/: the three files must come from one release.
 REACTOME_FILE_URL = 'https://reactome.org/download/{release}/{name}'
+REACTOME_SPECIES_URL = 'https://reactome.org/ContentService/data/species/main'
+REACTOME_HIERARCHY_URL = ('https://reactome.org/ContentService/data/'
+                          'eventsHierarchy/{tax_id}')
 PATHWAYS_FILE = 'ReactomePathways.txt'
 RELATIONS_FILE = 'ReactomePathwaysRelation.txt'
 MEMBERSHIPS_FILE = 'UniProt2Reactome_All_Levels.txt'
@@ -43,6 +47,29 @@ def reactome_file_rows(release, name):
     with _open_reactome(url) as response:
         for line in response:
             yield line.decode('utf-8', 'replace').rstrip('\n').split('\t')
+
+
+def reactome_json(url):
+    with _open_reactome(url) as response:
+        return json.load(response)
+
+
+def stable_ids_with_own_diagram(read_json=reactome_json):
+    """Stable ids of the pathways of public species that Reactome draws in a
+    diagram of their own, from its event hierarchy (one request per
+    species)."""
+    with_diagram = set()
+    for species in read_json(REACTOME_SPECIES_URL):
+        if normalize_species(species['displayName']) not in PUBLIC_SPECIES:
+            continue
+        pending = list(read_json(
+            REACTOME_HIERARCHY_URL.format(tax_id=species['taxId'])))
+        while pending:
+            event = pending.pop()
+            if event.get('diagram'):
+                with_diagram.add(event['stId'])
+            pending.extend(event.get('children', []))
+    return with_diagram
 
 
 def parse_public_pathways(rows):
@@ -77,7 +104,8 @@ def reference_proteins(fasta_paths, accessions):
     return proteins
 
 
-def replace_pathway_mirror(pathways, relations, memberships, proteins):
+def replace_pathway_mirror(pathways, relations, memberships, proteins,
+                           with_diagram):
     """Swap the whole mirror in one transaction. Delete and insert rather
     than row-by-row upsert: nothing links to these rows by id (pages address
     a pathway by its Reactome stable id), and one bulk write holds the write
@@ -88,7 +116,8 @@ def replace_pathway_mirror(pathways, relations, memberships, proteins):
         ReferenceProtein.objects.all().delete()
         Pathway.objects.bulk_create(
             [Pathway(stable_id=stable_id, name=name[:255], species=species,
-                     is_top_level=stable_id in top_level)
+                     is_top_level=stable_id in top_level,
+                     has_diagram=stable_id in with_diagram)
              for stable_id, (name, species) in pathways.items()],
             batch_size=BULK_BATCH_SIZE)
         PathwayRelation.objects.bulk_create(
@@ -112,7 +141,8 @@ def mirrored_release():
 
 
 def refresh_pathways(force=False, release_reader=current_reactome_release,
-                     rows_reader=reactome_file_rows):
+                     rows_reader=reactome_file_rows,
+                     diagram_ids_reader=stable_ids_with_own_diagram):
     """Bring the mirror to the current Reactome release and record the run.
     Returns (SyncRun, changed). Everything is fetched and parsed before the
     write, so a failed download leaves the previous mirror in place."""
@@ -131,7 +161,8 @@ def refresh_pathways(force=False, release_reader=current_reactome_release,
             proteins = reference_proteins(
                 settings.PQL_FASTA_PATHS,
                 {accession for _stable_id, accession in memberships})
-            replace_pathway_mirror(pathways, relations, memberships, proteins)
+            replace_pathway_mirror(pathways, relations, memberships, proteins,
+                                   diagram_ids_reader())
             run.rows_seen = len(memberships)
             run.rows_created = len(pathways)
             changed = True

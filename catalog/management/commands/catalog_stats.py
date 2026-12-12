@@ -3,7 +3,8 @@ import json
 from django.core.management.base import BaseCommand
 from django.db.models import Count
 
-from catalog.models import (FastaAnnotation, Pathway, PeptideTissue,
+from catalog.models import (FastaAnnotation, Pathway, PathwayDiagram,
+                            PeptideTissue,
                             PublicPeptide, QuoteRequest,
                             SourcePeptideLot, SyncRun)
 
@@ -43,6 +44,9 @@ def catalog_stats():
         'last_publish': _run_summary(last_publish),
         'last_pathway_refresh': _run_summary(last_pathway_refresh),
         'pathways': Pathway.objects.count(),
+        'last_diagram_refresh': _run_summary(
+            SyncRun.objects.filter(step='diagrams').first()),
+        'pathway_diagrams': PathwayDiagram.objects.count(),
         'last_tissue_refresh': _run_summary(last_tissue_refresh),
         'peptides_with_tissues': (PeptideTissue.objects.filter(
             peptide_sequence__in=published_sequences)

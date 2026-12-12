@@ -879,7 +879,8 @@ def load_hemostasis(release='98', **overrides):
     from .pathway_refresh import refresh_pathways
     return refresh_pathways(
         release_reader=lambda: release,
-        rows_reader=reactome_rows(**{**HEMOSTASIS_ROWS, **overrides}))
+        rows_reader=reactome_rows(**{**HEMOSTASIS_ROWS, **overrides}),
+        diagram_ids_reader=lambda: {'R-HSA-1'})
 
 
 class PathwayRefreshTests(TestCase):
@@ -926,7 +927,8 @@ class PathwayRefreshTests(TestCase):
             raise OSError('reactome.org unreachable')
 
         run, changed = refresh_pathways(release_reader=lambda: '99',
-                                        rows_reader=broken_reader)
+                                        rows_reader=broken_reader,
+                                        diagram_ids_reader=set)
         self.assertFalse(run.ok)
         self.assertFalse(changed)
         self.assertIn('unreachable', run.error)
@@ -1041,6 +1043,7 @@ class RefreshLibraryTests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('refresh_library')
         self.assertEqual(calls, ['sync_catalog', 'refresh_pathways',
+                                 'refresh_pathway_diagrams',
                                  'refresh_tissues'])
 
     @override_settings(PQL_ADMIN_TOKEN='sekret')
@@ -1102,4 +1105,132 @@ class TissueTests(TestCase):
         from .management.commands.refresh_library import REFRESH_STEPS
         self.assertEqual([name for name, _options in REFRESH_STEPS],
                          ['sync_catalog', 'refresh_pathways',
-                          'refresh_tissues'])
+                          'refresh_pathway_diagrams', 'refresh_tissues'])
+
+
+DIAGRAM_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -15 300 200"></svg>'
+# Hemostasis (R-HSA-1) has the diagram; it draws albumin on its own, a
+# complex of albumin and plasminogen, a chemical, and the reaction of its
+# sub-pathway R-HSA-2, which has no diagram of its own.
+DIAGRAM_LAYOUT = {
+    'nodes': [
+        {'id': 1, 'reactomeId': 101, 'prop': {'x': 10, 'y': 10, 'width': 60, 'height': 30}},
+        {'id': 2, 'reactomeId': 102, 'prop': {'x': 100, 'y': 10, 'width': 80, 'height': 40}},
+        {'id': 3, 'reactomeId': 103, 'prop': {'x': 10, 'y': 90, 'width': 30, 'height': 20}},
+        {'id': 4, 'reactomeId': 105, 'prop': {'x': 200, 'y': 90, 'width': 60, 'height': 30}},
+    ],
+    'edges': [{'id': 9, 'reactomeId': 500,
+               'inputs': [{'id': 1}], 'outputs': [{'id': 2}],
+               'catalysts': [{'id': 3}]}],
+}
+DIAGRAM_GRAPH = {
+    'nodes': [
+        {'dbId': 101, 'stId': 'R-HSA-101', 'schemaClass': 'EntityWithAccessionedSequence',
+         'referenceType': 'ReferenceGeneProduct', 'identifier': 'P02768'},
+        {'dbId': 102, 'stId': 'R-HSA-102', 'schemaClass': 'Complex',
+         'children': [101, 104]},
+        {'dbId': 103, 'stId': 'R-ALL-103', 'schemaClass': 'SimpleEntity',
+         'referenceType': 'ReferenceMolecule', 'identifier': '15377'},
+        {'dbId': 104, 'stId': 'R-HSA-104', 'schemaClass': 'EntityWithAccessionedSequence',
+         'referenceType': 'ReferenceIsoform', 'identifier': 'P00747-2'},
+        {'dbId': 105, 'stId': 'R-HSA-2', 'schemaClass': 'Pathway'},
+    ],
+    'subpathways': [{'dbId': 2, 'stId': 'R-HSA-2', 'events': [500]}],
+}
+
+
+class PathwayDiagramTests(TestCase):
+    def setUp(self):
+        self.diagram_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.diagram_dir.cleanup)
+        settings_override = override_settings(
+            PQL_DIAGRAM_DIR=self.diagram_dir.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        load_hemostasis()
+        upsert_rows([lot_row()], 'test')
+        publish_catalog()
+
+    def _refresh(self, fetch=None):
+        from .pathway_diagrams import refresh_pathway_diagrams
+        fetched = []
+
+        def fixture_fetch(release, stable_id):
+            fetched.append(stable_id)
+            return DIAGRAM_LAYOUT, DIAGRAM_GRAPH, DIAGRAM_SVG
+
+        return refresh_pathway_diagrams(fetch=fetch or fixture_fetch), fetched
+
+    def test_only_diagrams_that_draw_a_listed_pathway_are_stored_once(self):
+        from .models import PathwayDiagram
+        run, fetched = self._refresh()
+        self.assertTrue(run.ok)
+        self.assertEqual(fetched, ['R-HSA-1'])
+        self.assertEqual(run.step, 'diagrams')
+        stored = PathwayDiagram.objects.get()
+        self.assertEqual(stored.view_box, '-15 -15 300 200')
+        run, fetched = self._refresh()
+        self.assertEqual((fetched, run.rows_unchanged), ([], 1))
+
+    def test_glyphs_hold_the_proteins_inside_and_skip_non_proteins(self):
+        from .models import PathwayDiagram
+        self._refresh()
+        glyphs = {g['id']: g for g in PathwayDiagram.objects.get().glyphs}
+        self.assertEqual(sorted(glyphs), [1, 2, 4])
+        self.assertEqual(glyphs[1]['accessions'], ['P02768'])
+        self.assertEqual(glyphs[2]['accessions'], ['P00747', 'P02768'])
+        self.assertEqual(glyphs[4]['pathway'], 'R-HSA-2')
+
+    def test_own_diagram_highlights_boxes_with_a_covered_protein(self):
+        self._refresh()
+        diagram = self.client.get('/pathways/R-HSA-1/').context['diagram']
+        self.assertTrue(diagram['is_own'])
+        coverage = {g['id']: (g['covered'], g['total'])
+                    for g in diagram['glyphs']}
+        self.assertEqual(coverage, {1: (1, 1), 2: (1, 2), 4: (1, 2)})
+
+    def test_pathway_without_diagram_uses_its_boxes_in_the_ancestor(self):
+        self._refresh()
+        response = self.client.get('/pathways/R-HSA-2/')
+        diagram = response.context['diagram']
+        self.assertEqual(diagram['stable_id'], 'R-HSA-1')
+        self.assertEqual(diagram['drawn_in'].stable_id, 'R-HSA-1')
+        self.assertEqual([g['id'] for g in diagram['glyphs']], [1, 2])
+        self.assertContains(response, 'data-accessions="P00747 P02768"')
+
+    def test_page_works_without_a_stored_diagram(self):
+        response = self.client.get('/pathways/R-HSA-2/')
+        self.assertIsNone(response.context['diagram'])
+        self.assertContains(response, 'LVNEVTEFAK')
+
+    def test_stored_svg_is_served_gzipped_and_unknown_ones_are_404(self):
+        import gzip
+        self._refresh()
+        response = self.client.get('/pathways/diagram/R-HSA-1.svg')
+        self.assertEqual(response['Content-Encoding'], 'gzip')
+        self.assertEqual(gzip.decompress(b''.join(response.streaming_content)),
+                         DIAGRAM_SVG)
+        self.assertEqual(
+            self.client.get('/pathways/diagram/R-HSA-9.svg').status_code, 404)
+
+    def test_failed_diagram_is_reported_and_fetched_again_next_run(self):
+        from .models import PathwayDiagram
+
+        def unreachable(release, stable_id):
+            raise OSError('reactome.org unreachable')
+
+        run, _fetched = self._refresh(fetch=unreachable)
+        self.assertFalse(run.ok)
+        self.assertEqual(run.rows_skipped, 1)
+        self.assertEqual(PathwayDiagram.objects.count(), 0)
+        run, fetched = self._refresh()
+        self.assertEqual((run.ok, fetched), (True, ['R-HSA-1']))
+
+    def test_diagram_no_longer_needed_is_dropped(self):
+        from .models import PathwayDiagram, SourcePeptideLot
+        self._refresh()
+        SourcePeptideLot.objects.all().delete()
+        publish_catalog()
+        self._refresh()
+        self.assertEqual(PathwayDiagram.objects.count(), 0)
+        self.assertEqual(os.listdir(self.diagram_dir.name), [])

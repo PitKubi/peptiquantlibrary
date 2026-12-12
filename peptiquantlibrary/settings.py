@@ -37,6 +37,10 @@ PQL_FASTA_PATHS = [p for p in os.environ.get('PQL_FASTA_PATHS', '').split(',')
 PQL_QUOTE_NOTIFY_EMAILS = [e for e in os.environ.get(
     'PQL_QUOTE_NOTIFY_EMAILS', '').split(',') if e]
 
+# Stored Reactome pathway diagrams (gzipped SVG), outside git.
+PQL_DIAGRAM_DIR = os.environ.get('PQL_DIAGRAM_DIR',
+                                 str(BASE_DIR / 'media' / 'diagrams'))
+
 PQL_LOG_DIR = os.environ.get('PQL_LOG_DIR', str(BASE_DIR / 'logs'))
 
 INSTALLED_APPS = [

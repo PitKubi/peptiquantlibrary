@@ -162,7 +162,8 @@ class SyncRun(models.Model):
     # made every new kind of run pass for "the last library sync".
     STEP_CHOICES = [('catalog', 'Lot sync'), ('publish', 'Publish'),
                     ('pathways', 'Pathway refresh'),
-                    ('tissues', 'Tissue refresh')]
+                    ('tissues', 'Tissue refresh'),
+                    ('diagrams', 'Pathway diagram refresh')]
     started_at = models.DateTimeField(auto_now_add=True)
     step = models.CharField(max_length=20, choices=STEP_CHOICES,
                             default='catalog', db_index=True)
@@ -194,6 +195,10 @@ class Pathway(models.Model):
     name = models.CharField(max_length=255, db_index=True)
     species = models.CharField(max_length=120, db_index=True)
     is_top_level = models.BooleanField(default=False, db_index=True)
+    has_diagram = models.BooleanField(
+        default=False,
+        help_text='Reactome draws this pathway in a diagram of its own; '
+                  'the others are drawn inside an ancestor\'s diagram')
 
     class Meta:
         ordering = ['name']
@@ -238,6 +243,25 @@ class ReferenceProtein(models.Model):
     accession = models.CharField(max_length=50, primary_key=True)
     gene_name = models.CharField(max_length=100, blank=True)
     protein_name = models.CharField(max_length=255, blank=True)
+
+
+class PathwayDiagram(models.Model):
+    """Reactome's drawing of one pathway, stored so the pathway page never
+    depends on reactome.org being up: the SVG on disk (PQL_DIAGRAM_DIR) and
+    here what is needed to lay the coverage highlight over it.
+
+    glyphs: [{id, x, y, width, height, accessions, pathway}] for every drawn
+    box that stands for proteins (accessions: all proteins inside it, a
+    complex or set holds several) or for a sub-pathway (pathway: its stable
+    id). Coordinates are the SVG's own.
+    subpathway_glyph_ids: {stable id: [glyph id]} for the sub-pathways that
+    have no diagram of their own and are drawn inside this one."""
+    stable_id = models.CharField(max_length=30, primary_key=True)
+    release = models.CharField(max_length=20)
+    view_box = models.CharField(max_length=80)
+    glyphs = models.JSONField(default=list)
+    subpathway_glyph_ids = models.JSONField(default=dict)
+    stored_at = models.DateTimeField(auto_now=True)
 
 
 class PeptideTissue(models.Model):

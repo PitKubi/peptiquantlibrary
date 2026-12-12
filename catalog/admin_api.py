@@ -17,7 +17,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-API_BUILD = '2026-12-12-tissues'
+API_BUILD = '2026-12-12-diagrams'
 
 
 def _token_from(request):
@@ -90,7 +90,7 @@ def deploy(request):
 @admin_token_required
 def sync(request):
     """POST: run the scheduled library update now (lot sync from the SysQuan
-    database, then the pathway and tissue refreshes), detached."""
+    database, then the pathway, diagram and tissue refreshes), detached."""
     if request.method != 'POST':
         return JsonResponse({'error': 'POST required'}, status=405)
     manage = os.path.join(settings.BASE_DIR, 'manage.py')

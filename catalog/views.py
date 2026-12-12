@@ -1,3 +1,4 @@
+import os
 import re
 from collections import Counter
 
@@ -5,10 +6,12 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Case, Q, Value, When
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      QuoteRequestItem, SyncRun)
+from .pathway_diagrams import diagram_overlay, diagram_svg_path
 from .tissues import tissues_by_sequence
 from .pathways import (ancestor_trail, child_pathways,
                        most_specific_pathways_by_accession, pathway_proteins,
@@ -244,6 +247,7 @@ def pathway_detail(request, stable_id):
     monitorable_only = request.GET.get('monitorable') == '1'
     return render(request, 'catalog/pathway.html', {
         'pathway': pathway,
+        'diagram': diagram_overlay(pathway),
         'trail': ancestor_trail(pathway),
         'children': child_pathways(
             pathways_with_coverage().filter(species=pathway.species), pathway),
@@ -256,6 +260,17 @@ def pathway_detail(request, stable_id):
                                 if not peptide.in_list],
         'selection_count': len(_selection(request)),
     })
+
+
+def pathway_diagram_svg(request, stable_id):
+    path = diagram_svg_path(os.path.basename(stable_id))
+    if not os.path.exists(path):
+        raise Http404
+    response = FileResponse(open(path, 'rb'), content_type='image/svg+xml')
+    # The file is stored gzipped and sent as it is.
+    response['Content-Encoding'] = 'gzip'
+    response['Cache-Control'] = 'public, max-age=86400'
+    return response
 
 
 def selection(request):
