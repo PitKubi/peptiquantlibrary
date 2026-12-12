@@ -12,8 +12,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      QuoteRequestItem, SyncRun)
 from .pathway_diagrams import diagram_overlay, diagram_svg_path
-from .tissues import tissues_by_sequence
-from .pathways import (ancestor_trail, child_pathways,
+from .tissues import (sequences_measured_in, tissue_names,
+                      tissues_by_sequence)
+from .pathways import (accessions_in_pathways_named, ancestor_trail,
+                       child_pathways,
                        most_specific_pathways_by_accession, pathway_proteins,
                        pathway_species, pathways_matching,
                        pathways_with_coverage, top_level_pathways)
@@ -48,6 +50,8 @@ def search(request):
     availability = request.GET.get('availability') or ''
     species = request.GET.get('species') or ''
     bulk = (request.GET.get('bulk') or '').strip()
+    pathway_keyword = (request.GET.get('pathway') or '').strip()
+    tissue = request.GET.get('tissue') or ''
 
     # Best stock first (SIS+NAT, then SIS, then NAT-only), annotated before
     # blank: alphabetical-by-gene alone put every blank-gene row on page 1,
@@ -84,6 +88,12 @@ def search(request):
         # Component match, not equality: a conserved "Human + Mouse" peptide
         # belongs in both the Human and the Mouse filter.
         peptides = peptides.filter(species__icontains=species)
+    if pathway_keyword:
+        peptides = peptides.filter(
+            uniprot_id__in=accessions_in_pathways_named(pathway_keyword))
+    if tissue:
+        peptides = peptides.filter(
+            peptide_sequence__in=sequences_measured_in(tissue))
 
     page = Paginator(peptides, PAGE_SIZE).get_page(request.GET.get('page'))
     _attach_pathways(page.object_list)
@@ -102,9 +112,13 @@ def search(request):
         'availability': availability,
         'species': species,
         'species_options': species_options,
+        'pathway_keyword': pathway_keyword,
+        'tissue': tissue,
+        'tissue_options': tissue_names(),
         'unmatched_tokens': unmatched_tokens,
         'selection_count': len(_selection(request)),
-        'filtered': bool(query or bulk or availability or species),
+        'filtered': bool(query or bulk or availability or species
+                         or pathway_keyword or tissue),
         **_hero_stats(),
     })
 

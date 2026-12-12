@@ -64,3 +64,12 @@ def tissues_by_sequence(sequences):
     for row in PeptideTissue.objects.filter(peptide_sequence__in=sequences):
         tissues[row.peptide_sequence].append(row)
     return tissues
+
+
+def tissue_names():
+    return list(PeptideTissue.objects.order_by('tissue')
+                .values_list('tissue', flat=True).distinct())
+
+
+def sequences_measured_in(tissue):
+    return PeptideTissue.objects.filter(tissue=tissue).values('peptide_sequence')

@@ -17,6 +17,16 @@
 <form method="get" class="controls">
   <input class="grow" type="text" name="q" value="{{ query }}"
          placeholder="Search gene, UniProt accession, protein name or peptide sequence">
+  <input type="text" name="pathway" value="{{ pathway_keyword }}" placeholder="Pathway keyword"
+         aria-label="Pathway keyword">
+  {% if tissue_options %}
+  <select name="tissue" aria-label="Tissue">
+    <option value="">All tissues</option>
+    {% for t in tissue_options %}
+    <option value="{{ t }}" {% if tissue == t %}selected{% endif %}>{{ t }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
   <select name="availability">
     <option value="">All forms</option>
     <option value="paired" {% if availability == 'paired' %}selected{% endif %}>NAT/SIS paired</option>

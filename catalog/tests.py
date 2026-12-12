@@ -954,6 +954,12 @@ class PathwayPageTests(TestCase):
         upsert_rows([lot_row()], 'test')
         publish_catalog()
 
+    def test_library_filters_by_pathway_keyword(self):
+        self.assertEqual(self.client.get('/', {'pathway': 'FIBRIN clot'})
+                         .context['page'].paginator.count, 1)
+        self.assertEqual(self.client.get('/', {'pathway': 'no such pathway'})
+                         .context['page'].paginator.count, 0)
+
     def test_new_peptide_joins_its_pathways_without_a_refresh(self):
         response = self.client.get('/pathways/R-HSA-2/')
         self.assertContains(response, 'LVNEVTEFAK')
@@ -1077,6 +1083,14 @@ class TissueTests(TestCase):
         self.assertEqual(
             list(PeptideTissue.objects.values_list('tissue', flat=True)),
             ['Kidney'])
+
+    def test_library_filters_by_tissue(self):
+        self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse')])
+        self.assertEqual(
+            self.client.get('/?tissue=Liver').context['page'].paginator.count, 1)
+        self.assertEqual(
+            self.client.get('/?tissue=Kidney').context['page'].paginator.count, 0)
+        self.assertContains(self.client.get('/'), '<option value="Liver"')
 
     def test_failed_fetch_keeps_previous_tissues_and_records_the_failure(self):
         from .models import PeptideTissue

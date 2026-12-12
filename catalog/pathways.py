@@ -130,3 +130,11 @@ def most_specific_pathways_by_accession(accessions):
             key=lambda pathway: pathway.name)
         for accession, pathway_ids in pathway_ids_by_accession.items()
     }
+
+
+def accessions_in_pathways_named(keyword):
+    """Accessions of every protein in a pathway whose name contains the
+    keyword (or whose stable id is the keyword)."""
+    return PathwayProtein.objects.filter(
+        Q(pathway__name__icontains=keyword)
+        | Q(pathway__stable_id__iexact=keyword)).values('accession')
