@@ -28,29 +28,21 @@
 .section-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 26px 0 10px; }
 .section-head h2 { margin: 0; }
 .section-head .count { font-weight: 700; color: var(--navy); }
-.picked-note { display: flex; gap: 10px; align-items: center; background: #fff7d6;
+.picked-note { background: #fff7d6;
   border: 1px solid #e6c84f; border-radius: 6px; padding: 6px 12px; font-size: 14px; }
 .picked-note[hidden] { display: none; }
-.proteins { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.protein { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--navy-2);
-  border-radius: 8px; padding: 10px 14px; scroll-margin-top: 12px; }
-.protein:target { box-shadow: 0 0 0 2px var(--navy-2); }
-.protein-head { display: flex; gap: 4px 14px; align-items: baseline; }
-.protein-head .gene { font-weight: 700; font-size: 16px; color: var(--navy); }
-.protein-head .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.protein-head .acc { white-space: nowrap; }
-.protein-head label { display: flex; gap: 8px; align-items: baseline; }
-.peptides { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px 28px;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
-.peptides li { display: flex; gap: 8px; align-items: center; min-height: 28px; }
-.peptides .forms { margin-left: auto; display: flex; gap: 4px; }
-.others { margin: 22px 0 0; }
-.others summary { cursor: pointer; font-weight: 600; font-size: 19px; }
-.other-proteins { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px 28px;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); font-size: 14px; }
-.other-proteins li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0;
-  border-bottom: 1px solid var(--line); scroll-margin-top: 12px; }
-.other-proteins .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.views { display: flex; gap: 6px; }
+button.view { background: #fff; color: var(--navy); border: 1px solid var(--navy-2); }
+button.view[aria-pressed=true] { background: var(--navy-2); color: #fff; }
+.panel-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 10px; }
+.protein-table td { vertical-align: top; }
+.protein-table tr.monitorable td:first-child { border-left: 4px solid var(--navy-2); }
+.protein-table .gene { font-weight: 700; color: var(--navy); white-space: nowrap; }
+.protein-table .acc { white-space: nowrap; }
+.protein-table tr:target td { background: #fff7d6; }
+.peptides { list-style: none; margin: 0; padding: 0; }
+.peptides li { display: flex; gap: 8px; align-items: center; min-height: 26px; white-space: nowrap; }
+.peptides .forms { margin-left: auto; padding-left: 12px; display: flex; gap: 4px; }
 .addbar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line);
   padding: 10px 0; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .addbar button[disabled] { background: var(--line); color: var(--ink); cursor: default; }
@@ -60,12 +52,8 @@
   .figure { margin: 0 -14px 20px; border-left: 0; border-right: 0; border-radius: 0; }
   .figure-bar { padding: 8px 14px; font-size: 13px; }
   .section-head { margin-top: 20px; }
-  .section-head input[type=text] { flex: 1 0 100%; }
-  .protein { padding: 10px 12px; }
+  .panel-tools input[type=text] { flex: 1 0 100%; }
   .addbar { margin: 18px -14px 0; padding: 10px 14px; }
-  .peptides, .other-proteins { grid-template-columns: 1fr; }
-  .protein-head { flex-wrap: wrap; }
-  .protein-head .pname { flex: 1 0 100%; order: 3; white-space: normal; }
   .addbar button { flex: 1; }
 }
 </style>
@@ -122,63 +110,64 @@
 {% endif %}
 
 <div class="section-head" id="proteins">
-  <h2>Monitorable proteins <span class="count">{{ monitorable_proteins|length }}</span></h2>
+  <h2>Proteins</h2>
+  <span class="views">
+    <button type="button" class="small view" data-view="monitorable" aria-pressed="false">Monitorable ({{ monitorable_proteins|length }})</button>
+    <button type="button" class="small view" data-view="all" aria-pressed="false">All ({{ protein_total }})</button>
+  </span>
+  <span class="picked-note" id="picked-note" hidden></span>
+</div>
+
+<div id="protein-panel" {% if diagram %}hidden{% endif %}>
+<div class="panel-tools">
   <input type="text" id="protein-filter" placeholder="Filter gene, protein or accession"
          aria-label="Filter proteins">
   {% if monitorable_proteins %}<label><input type="checkbox" id="check-all"> Select all peptides</label>{% endif %}
-  <span class="picked-note" id="picked-note" hidden><span id="picked-text"></span>
-    <button type="button" class="small" id="show-all-proteins">Show all</button></span>
 </div>
-
 <form method="post" action="/selection/" id="add-selected">
 {% csrf_token %}
 <input type="hidden" name="action" value="add">
 <input type="hidden" name="next" value="{{ request.get_full_path }}">
-<ol class="proteins" id="monitorable">
+<div class="table-scroll">
+<table class="protein-table" id="protein-table">
+<tr class="head"><th></th><th>Gene</th><th>Peptides</th><th>UniProt</th><th>Protein</th></tr>
 {% for protein in monitorable_proteins %}
-<li class="protein" id="{{ protein.accession }}"
+<tr class="protein monitorable" id="{{ protein.accession }}"
     data-search="{{ protein.gene_name|lower }} {{ protein.protein_name|lower }} {{ protein.accession|lower }}">
-  <div class="protein-head">
-    <label><input type="checkbox" class="check-protein"
-           aria-label="Select all peptides of {{ protein.gene_name|default:protein.accession }}">
-      <span class="gene">{{ protein.gene_name|default:protein.accession }}</span></label>
-    <span class="copy pname" title="{{ protein.protein_name }}">{{ protein.protein_name }}</span>
-    <span class="acc"><span class="copy">{{ protein.accession }}</span>
-      <a href="https://www.uniprot.org/uniprotkb/{{ protein.accession }}" rel="noopener" title="UniProt">&#8599;</a></span>
-  </div>
-  <ul class="peptides">
+  <td><input type="checkbox" class="check-protein"
+       aria-label="Select all peptides of {{ protein.gene_name|default:protein.accession }}"></td>
+  <td class="gene">{{ protein.gene_name|default:protein.accession }}</td>
+  <td><ul class="peptides">
   {% for peptide in protein.peptides %}
   <li>{% if peptide.in_list %}<span class="inlist" title="Already in your list">&#10003;</span>
       {% else %}<input type="checkbox" name="peptide" value="{{ peptide.id }}" aria-label="Select {{ peptide.peptide_sequence }}">{% endif %}
       <a class="seq" href="/peptide/{{ peptide.peptide_sequence }}/">{{ peptide.peptide_sequence }}</a>
-      <span class="copy" data-copy="{{ peptide.peptide_sequence }}" title="Copy sequence">&#10697;</span>
       <span class="forms">
       {% if peptide.sis_available %}<span class="pill avail" title="SIS available">SIS</span>{% else %}<span class="pill req" title="SIS on request">SIS</span>{% endif %}
       {% if peptide.nat_available %}<span class="pill avail" title="NAT available">NAT</span>{% else %}<span class="pill req" title="NAT on request">NAT</span>{% endif %}
       </span></li>
   {% endfor %}
-  </ul>
-</li>
+  </ul></td>
+  <td class="acc"><span class="copy">{{ protein.accession }}</span>
+    <a href="https://www.uniprot.org/uniprotkb/{{ protein.accession }}" rel="noopener" title="UniProt">&#8599;</a></td>
+  <td><span class="copy trunc" title="{{ protein.protein_name }}">{{ protein.protein_name }}</span></td>
+</tr>
 {% endfor %}
-</ol>
+{% for protein in other_proteins %}
+<tr class="protein" id="{{ protein.accession }}" hidden
+    data-search="{{ protein.gene_name|lower }} {{ protein.protein_name|lower }} {{ protein.accession|lower }}">
+  <td></td>
+  <td class="gene">{{ protein.gene_name|default:protein.accession }}</td>
+  <td></td>
+  <td class="acc"><span class="copy">{{ protein.accession }}</span>
+    <a href="https://www.uniprot.org/uniprotkb/{{ protein.accession }}" rel="noopener" title="UniProt">&#8599;</a></td>
+  <td><span class="copy trunc" title="{{ protein.protein_name }}">{{ protein.protein_name }}</span></td>
+</tr>
+{% endfor %}
+</table>
+</div>
 </form>
-
-{% if other_proteins %}
-<details class="others" id="others">
-  <summary>Other proteins in this pathway <span class="count">{{ other_proteins|length }}</span></summary>
-  <ul class="other-proteins">
-  {% for protein in other_proteins %}
-  <li id="{{ protein.accession }}"
-      data-search="{{ protein.gene_name|lower }} {{ protein.protein_name|lower }} {{ protein.accession|lower }}">
-    <b class="copy">{{ protein.gene_name|default:protein.accession }}</b>
-    <span class="pname" title="{{ protein.protein_name }}">{{ protein.protein_name }}</span>
-    <span><span class="copy">{{ protein.accession }}</span>
-      <a href="https://www.uniprot.org/uniprotkb/{{ protein.accession }}" rel="noopener" title="UniProt">&#8599;</a></span>
-  </li>
-  {% endfor %}
-  </ul>
-</details>
-{% endif %}
+</div>
 
 <form method="post" action="/selection/" id="add-all">
 {% csrf_token %}
@@ -195,20 +184,21 @@
 
 <script>
 (function () {
-  var list = document.getElementById('monitorable');
-  var others = document.getElementById('others');
+  var panel = document.getElementById('protein-panel');
+  var table = document.getElementById('protein-table');
+  var rows = table.querySelectorAll('tr.protein');
+  var viewButtons = document.querySelectorAll('button.view');
   var checkAll = document.getElementById('check-all');
   var count = document.getElementById('selected-count');
   var addSelected = document.getElementById('add-selected-button');
   var pickedNote = document.getElementById('picked-note');
   var filterBox = document.getElementById('protein-filter');
-  var picked = null;
+  var diagram = document.getElementById('diagram');
+  var view = panel.hidden ? null : 'monitorable';
+  var picked = [];
 
-  function everyProtein() {
-    return document.querySelectorAll('.protein, .other-proteins li');
-  }
   function peptideBoxes(scope) {
-    return (scope || list).querySelectorAll('input[name=peptide]');
+    return (scope || table).querySelectorAll('input[name=peptide]');
   }
   function refreshCounts() {
     if (!checkAll) return;
@@ -218,55 +208,65 @@
     addSelected.disabled = ticked === 0;
     checkAll.checked = boxes.length > 0 && ticked === boxes.length;
     checkAll.indeterminate = ticked > 0 && ticked < boxes.length;
-    list.querySelectorAll('.protein').forEach(function (protein) {
-      var own = peptideBoxes(protein), on = 0;
+    table.querySelectorAll('tr.monitorable').forEach(function (row) {
+      var own = peptideBoxes(row), on = 0;
       own.forEach(function (box) { if (box.checked) on += 1; });
-      var head = protein.querySelector('.check-protein');
+      var head = row.querySelector('.check-protein');
       head.disabled = own.length === 0;
       head.checked = own.length > 0 && on === own.length;
       head.indeterminate = on > 0 && on < own.length;
     });
   }
-  function applyVisibility() {
-    var needle = filterBox.value.trim().toLowerCase(), shownOthers = 0;
-    everyProtein().forEach(function (protein) {
-      var inBox = !picked || picked.indexOf(protein.id) >= 0;
-      var matches = needle === '' || protein.dataset.search.indexOf(needle) >= 0;
-      protein.hidden = !(inBox && matches);
-      if (!protein.hidden && protein.closest('.other-proteins')) shownOthers += 1;
-    });
-    if (others && (picked || needle !== '')) others.open = shownOthers > 0;
+  function belongsToView(row) {
+    if (view === 'all') return true;
+    if (view === 'monitorable') return row.classList.contains('monitorable');
+    return picked.indexOf(row.id) >= 0;
   }
+  function render() {
+    var needle = filterBox.value.trim().toLowerCase();
+    panel.hidden = view === null;
+    rows.forEach(function (row) {
+      row.hidden = !(belongsToView(row) &&
+                     (needle === '' || row.dataset.search.indexOf(needle) >= 0));
+    });
+    viewButtons.forEach(function (button) {
+      button.setAttribute('aria-pressed', button.dataset.view === view ? 'true' : 'false');
+    });
+    pickedNote.hidden = view !== 'box';
+    if (diagram && view !== 'box') {
+      diagram.querySelectorAll('.glyph.picked').forEach(function (g) { g.classList.remove('picked'); });
+    }
+  }
+  viewButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      view = view === button.dataset.view ? null : button.dataset.view;
+      render();
+    });
+  });
   if (checkAll) checkAll.addEventListener('change', function () {
     peptideBoxes().forEach(function (box) {
-      if (!box.closest('.protein').hidden) box.checked = checkAll.checked;
+      if (!box.closest('tr.protein').hidden) box.checked = checkAll.checked;
     });
     refreshCounts();
   });
-  list.addEventListener('change', function (event) {
+  table.addEventListener('change', function (event) {
     if (event.target.classList.contains('check-protein')) {
-      peptideBoxes(event.target.closest('.protein')).forEach(function (box) {
+      peptideBoxes(event.target.closest('tr.protein')).forEach(function (box) {
         box.checked = event.target.checked;
       });
     }
     refreshCounts();
   });
-  filterBox.addEventListener('input', applyVisibility);
+  filterBox.addEventListener('input', render);
 
-  var diagram = document.getElementById('diagram');
   if (diagram) {
     var svg = diagram.querySelector('svg'), zoom = 1;
-    function unpick() {
-      diagram.querySelectorAll('.glyph.picked').forEach(function (g) { g.classList.remove('picked'); });
-    }
     function pick(glyph) {
-      unpick();
-      glyph.classList.add('picked');
+      view = 'box';
       picked = glyph.dataset.accessions.split(' ');
-      document.getElementById('picked-text').textContent =
-        picked.length + (picked.length === 1 ? ' protein' : ' proteins') + ' in the selected box';
-      pickedNote.hidden = false;
-      applyVisibility();
+      render();
+      glyph.classList.add('picked');
+      pickedNote.textContent = picked.length + (picked.length === 1 ? ' protein' : ' proteins') + ' in the selected box';
       document.getElementById('proteins').scrollIntoView({behavior: 'smooth', block: 'start'});
     }
     diagram.addEventListener('click', function (event) {
@@ -275,12 +275,6 @@
     diagram.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' && event.target.dataset.accessions) pick(event.target);
     });
-    document.getElementById('show-all-proteins').addEventListener('click', function () {
-      unpick();
-      picked = null;
-      pickedNote.hidden = true;
-      applyVisibility();
-    });
     function setZoom(value) {
       zoom = Math.max(1, value);
       svg.style.width = (zoom * 100) + '%';
@@ -288,17 +282,19 @@
     document.getElementById('zoom-in').addEventListener('click', function () { setZoom(zoom * 1.5); });
     document.getElementById('zoom-out').addEventListener('click', function () { setZoom(zoom / 1.5); });
     document.getElementById('zoom-fit').addEventListener('click', function () { setZoom(1); });
-    function mark(protein, on) {
+    function mark(row, on) {
       diagram.querySelectorAll('.glyph[data-accessions]').forEach(function (glyph) {
-        if (glyph.dataset.accessions.split(' ').indexOf(protein.id) >= 0) glyph.classList.toggle('hot', on);
+        if (glyph.dataset.accessions.split(' ').indexOf(row.id) >= 0) glyph.classList.toggle('hot', on);
       });
     }
-    everyProtein().forEach(function (protein) {
-      protein.addEventListener('mouseenter', function () { mark(protein, true); });
-      protein.addEventListener('mouseleave', function () { mark(protein, false); });
+    rows.forEach(function (row) {
+      row.addEventListener('mouseenter', function () { mark(row, true); });
+      row.addEventListener('mouseleave', function () { mark(row, false); });
     });
   }
-  if (others && location.hash && others.querySelector(location.hash)) others.open = true;
+  var target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target && target.classList.contains('protein')) view = 'all';
+  render();
   refreshCounts();
 })();
 </script>
