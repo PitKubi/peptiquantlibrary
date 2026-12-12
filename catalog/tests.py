@@ -794,7 +794,7 @@ class KitNameTests(TestCase):
         public = PublicPeptide.objects.get()
         self.assertEqual(public.kit_names, 'BAK270')
         response = self.client.get('/')
-        self.assertContains(response, '<th class="opt">Kit</th>')
+        self.assertContains(response, '<th>Kit</th>')
         self.assertContains(response, 'BAK270')
         detail = self.client.get('/peptide/LVNEVTEFAK/')
         self.assertContains(detail, 'BAK270')
@@ -958,8 +958,8 @@ class PathwayPageTests(TestCase):
         response = self.client.get('/pathways/R-HSA-2/')
         self.assertContains(response, 'LVNEVTEFAK')
         self.assertNotContains(response, 'EAQLPVIENK')
-        self.assertEqual(response.context['protein_monitorable'], 1)
-        self.assertEqual(response.context['protein_total'], 2)
+        self.assertEqual(len(response.context['monitorable_proteins']), 1)
+        self.assertEqual(len(response.context['other_proteins']), 1)
 
         upsert_rows([lot_row(source_key='MRMP-2', mrmp_id='MRMP-2',
                              peptide_sequence='EAQLPVIENK',
@@ -967,16 +967,15 @@ class PathwayPageTests(TestCase):
         publish_catalog()
         response = self.client.get('/pathways/R-HSA-2/')
         self.assertContains(response, 'EAQLPVIENK')
-        self.assertEqual(response.context['protein_monitorable'], 2)
+        self.assertEqual(len(response.context['monitorable_proteins']), 2)
 
-    def test_covered_proteins_come_first_and_uncovered_are_listed(self):
-        proteins = self.client.get('/pathways/R-HSA-2/').context['proteins']
-        self.assertEqual([p['accession'] for p in proteins],
-                         ['P02768', 'P00747'])
-        self.assertEqual(proteins[1]['peptides'], [])
-        covered = self.client.get(
-            '/pathways/R-HSA-2/?monitorable=1').context['proteins']
-        self.assertEqual([p['accession'] for p in covered], ['P02768'])
+    def test_uncovered_proteins_are_listed_apart_from_the_monitorable(self):
+        response = self.client.get('/pathways/R-HSA-2/')
+        self.assertEqual([p['accession'] for p in
+                          response.context['monitorable_proteins']], ['P02768'])
+        self.assertEqual([p['accession'] for p in
+                          response.context['other_proteins']], ['P00747'])
+        self.assertContains(response, 'id="P00747"')
 
     def test_add_all_puts_the_pathway_peptides_in_the_list(self):
         response = self.client.get('/pathways/R-HSA-2/')
@@ -986,7 +985,7 @@ class PathwayPageTests(TestCase):
                                          'next': '/pathways/R-HSA-2/'})
         response = self.client.get('/pathways/R-HSA-2/')
         self.assertEqual(response.context['addable_peptide_ids'], [])
-        self.assertContains(response, 'in list')
+        self.assertContains(response, 'class="inlist"')
 
     def test_list_shows_top_level_then_children_with_coverage(self):
         listed = list(self.client.get('/pathways/').context['page'])

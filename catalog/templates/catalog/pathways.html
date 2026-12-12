@@ -16,7 +16,7 @@
 </form>
 {% if parent %}
 <p class="crumbs"><a href="/pathways/?species={{ species|urlencode }}">Pathways</a>
-  {% for ancestor in trail %}&rsaquo; <a href="/pathways/?species={{ species|urlencode }}&amp;under={{ ancestor.stable_id }}">{{ ancestor.name }}</a>{% endfor %}
+  {% for ancestor in trail %} &rsaquo; <a href="/pathways/?species={{ species|urlencode }}&amp;under={{ ancestor.stable_id }}">{{ ancestor.name }}</a>{% endfor %}
   &rsaquo; <a href="/pathways/{{ parent.stable_id }}/">{{ parent.name }}</a></p>
 {% endif %}
 <div class="table-scroll">

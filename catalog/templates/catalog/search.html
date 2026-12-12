@@ -56,38 +56,38 @@ Tick rows, or the header box for the whole page, and
 <button class="small" type="submit">Add to your list</button>.
 Click a sequence for details; click &#10697; or any other value to copy it.</p>
 <div class="table-scroll">
-<table>
-<tr><th><input type="checkbox" id="check-page" title="Select all on this page"></th>
+<table class="stack">
+<tr class="head"><th><input type="checkbox" id="check-page" title="Select all on this page"></th>
     <th>Peptide</th><th>Gene</th><th>UniProt</th>
-    <th>Protein</th><th>WT/MT</th><th class="opt">Kit</th>
-    <th class="opt">Species</th><th class="opt">Pathways</th><th class="opt">Tissues</th><th>SIS</th><th>NAT</th></tr>
+    <th>Protein</th><th>WT/MT</th><th>Kit</th>
+    <th>Species</th><th>Pathways</th><th>Tissues</th><th>SIS</th><th>NAT</th></tr>
 {% for p in page %}
 <tr>
   <td>{% if p.id in selected_ids %}<span class="inlist" title="Already in your list">&#10003; in list</span>
-      {% else %}<input type="checkbox" name="peptide" value="{{ p.id }}">{% endif %}</td>
+      {% else %}<input type="checkbox" name="peptide" value="{{ p.id }}" aria-label="Select {{ p.peptide_sequence }}">{% endif %}</td>
   <td><a class="seq" href="/peptide/{{ p.peptide_sequence }}/"
          title="Peptide details">{{ p.peptide_sequence }}</a>
       <span class="copy" data-copy="{{ p.peptide_sequence }}" title="Copy sequence">&#10697;</span></td>
-  <td><span class="copy">{{ p.gene_name }}</span></td>
-  <td>{% if p.uniprot_id %}<span class="copy">{{ p.uniprot_id }}</span>
+  <td data-label="Gene"{% if not p.gene_name %} class="blank"{% endif %}><span class="copy">{{ p.gene_name }}</span></td>
+  <td data-label="UniProt"{% if not p.uniprot_id %} class="blank"{% endif %}>{% if p.uniprot_id %}<span class="copy">{{ p.uniprot_id }}</span>
       <a href="https://www.uniprot.org/uniprotkb/{{ p.uniprot_id }}" rel="noopener"
          title="UniProt">&#8599;</a>{% endif %}</td>
-  <td>{% if p.protein_name %}<span class="copy trunc"
+  <td data-label="Protein"{% if not p.protein_name %} class="blank"{% endif %}>{% if p.protein_name %}<span class="copy trunc"
       title="{{ p.protein_name }}">{{ p.protein_name }}</span>{% endif %}</td>
-  <td>{{ p.get_sequence_variant_display }}</td>
-  <td class="opt">{{ p.kit_names }}</td>
-  <td class="opt">{{ p.species }}</td>
-  <td class="opt">{% if p.pathways %}<details class="more">
+  <td data-label="WT/MT">{{ p.get_sequence_variant_display }}</td>
+  <td data-label="Kit"{% if not p.kit_names %} class="blank"{% endif %}>{{ p.kit_names }}</td>
+  <td data-label="Species"{% if not p.species %} class="blank"{% endif %}>{{ p.species }}</td>
+  <td data-label="Pathways"{% if not p.pathways %} class="blank"{% endif %}>{% if p.pathways %}<details class="more">
       <summary title="Pathways">{{ p.pathways|length }}</summary>
       <ul>{% for pathway in p.pathways %}<li><a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a></li>{% endfor %}</ul>
       </details>{% endif %}</td>
-  <td class="opt">{% if p.tissues %}<details class="more">
+  <td data-label="Tissues"{% if not p.tissues %} class="blank"{% endif %}>{% if p.tissues %}<details class="more">
       <summary title="Mouse tissues and cell lines with this peptide as a doublet in SysQuan">{{ p.tissues|length }}</summary>
       <ul>{% for t in p.tissues %}<li>{{ t.tissue }} ({{ t.species }})</li>{% endfor %}</ul>
       </details>{% endif %}</td>
-  <td>{% if p.sis_available %}<span class="pill avail">available{% if p.sis_label_tags %} {{ p.sis_label_tags }}{% endif %}</span>
+  <td data-label="SIS">{% if p.sis_available %}<span class="pill avail">available{% if p.sis_label_tags %} {{ p.sis_label_tags }}{% endif %}</span>
       {% else %}<span class="pill req">on request</span>{% endif %}</td>
-  <td>{% if p.nat_available %}<span class="pill avail">available</span>
+  <td data-label="NAT">{% if p.nat_available %}<span class="pill avail">available</span>
       {% else %}<span class="pill req">on request</span>{% endif %}</td>
 </tr>
 {% empty %}

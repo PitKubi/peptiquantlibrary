@@ -244,17 +244,15 @@ def pathway_detail(request, stable_id):
     pathway = get_object_or_404(Pathway, pk=stable_id)
     proteins = pathway_proteins(pathway, set(_selection(request)))
     monitorable = [p for p in proteins if p['peptides']]
-    monitorable_only = request.GET.get('monitorable') == '1'
     return render(request, 'catalog/pathway.html', {
         'pathway': pathway,
         'diagram': diagram_overlay(pathway),
         'trail': ancestor_trail(pathway),
         'children': child_pathways(
             pathways_with_coverage().filter(species=pathway.species), pathway),
-        'proteins': monitorable if monitorable_only else proteins,
-        'monitorable_only': monitorable_only,
+        'monitorable_proteins': monitorable,
         'protein_total': len(proteins),
-        'protein_monitorable': len(monitorable),
+        'other_proteins': [p for p in proteins if not p['peptides']],
         'addable_peptide_ids': [peptide.id for protein in monitorable
                                 for peptide in protein['peptides']
                                 if not peptide.in_list],
