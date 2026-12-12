@@ -19,6 +19,8 @@
       <td>{{ peptide.kit_names }}</td></tr>{% endif %}
   {% if peptide.pathways %}<tr><th>Pathways</th>
       <td>{% for pathway in peptide.pathways %}<a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
+  {% if peptide.tissues %}<tr><th title="Mouse tissues and cell lines with this peptide as a doublet in SysQuan">Tissues</th>
+      <td>{% for t in peptide.tissues %}{{ t.tissue }} ({{ t.species }}){% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
   <tr><th>SIS (labeled)</th><td>
     {% if peptide.sis_available %}<span class="pill avail">available</span>
       {% if peptide.sis_label_tags %} &nbsp;label: {{ peptide.sis_label_tags }}{% endif %}

@@ -161,7 +161,8 @@ class SyncRun(models.Model):
     # The kind of run is its own field: reading it off the free-text source
     # made every new kind of run pass for "the last library sync".
     STEP_CHOICES = [('catalog', 'Lot sync'), ('publish', 'Publish'),
-                    ('pathways', 'Pathway refresh')]
+                    ('pathways', 'Pathway refresh'),
+                    ('tissues', 'Tissue refresh')]
     started_at = models.DateTimeField(auto_now_add=True)
     step = models.CharField(max_length=20, choices=STEP_CHOICES,
                             default='catalog', db_index=True)
@@ -237,6 +238,24 @@ class ReferenceProtein(models.Model):
     accession = models.CharField(max_length=50, primary_key=True)
     gene_name = models.CharField(max_length=100, blank=True)
     protein_name = models.CharField(max_length=255, blank=True)
+
+
+class PeptideTissue(models.Model):
+    """A sample (mouse tissue or cell line) in which SysQuan measured the
+    peptide as a light/heavy doublet. Mirrored whole from SysQuan's
+    read-only feed by refresh_tissues and joined to the catalog by sequence
+    at page load, so it never needs a publish to show."""
+    peptide_sequence = models.CharField(max_length=255, db_index=True)
+    tissue = models.CharField(max_length=255)
+    species = models.CharField(max_length=120)
+
+    class Meta:
+        ordering = ['species', 'tissue']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['peptide_sequence', 'tissue', 'species'],
+                name='unique_peptide_tissue'),
+        ]
 
 
 class QuoteRequest(models.Model):

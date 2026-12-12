@@ -1040,9 +1040,66 @@ class RefreshLibraryTests(TestCase):
                 fake_call_command):
             with self.assertRaises(CommandError):
                 call_command('refresh_library')
-        self.assertEqual(calls, ['sync_catalog', 'refresh_pathways'])
+        self.assertEqual(calls, ['sync_catalog', 'refresh_pathways',
+                                 'refresh_tissues'])
 
     @override_settings(PQL_ADMIN_TOKEN='sekret')
     def test_refresh_pathways_endpoint_is_token_gated(self):
         self.assertEqual(
             self.client.post('/api/admin/refresh-pathways/').status_code, 403)
+
+
+class TissueTests(TestCase):
+    def setUp(self):
+        upsert_rows([lot_row()], 'test')
+        publish_catalog()
+
+    def _refresh(self, rows):
+        from .tissues import refresh_tissues
+        asked = []
+
+        def fetch(sequences):
+            asked.append(set(sequences))
+            return rows
+
+        return refresh_tissues(fetch=fetch), asked
+
+    def test_mirror_asks_for_published_sequences_and_replaces_stale_rows(self):
+        from .models import PeptideTissue
+        run, asked = self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse'),
+                                    ('LVNEVTEFAK', 'Jurkat', 'Human')])
+        self.assertTrue(run.ok)
+        self.assertEqual(run.step, 'tissues')
+        self.assertEqual(asked, [{'LVNEVTEFAK'}])
+        self._refresh([('LVNEVTEFAK', 'Kidney', 'Mouse')])
+        self.assertEqual(
+            list(PeptideTissue.objects.values_list('tissue', flat=True)),
+            ['Kidney'])
+
+    def test_failed_fetch_keeps_previous_tissues_and_records_the_failure(self):
+        from .models import PeptideTissue
+        from .tissues import refresh_tissues
+        self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse')])
+
+        def unreachable(sequences):
+            raise OSError('sysquan.com unreachable')
+
+        run = refresh_tissues(fetch=unreachable)
+        self.assertFalse(run.ok)
+        self.assertIn('unreachable', run.error)
+        self.assertEqual(PeptideTissue.objects.count(), 1)
+
+    def test_catalog_and_detail_show_the_tissues(self):
+        self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse'),
+                       ('LVNEVTEFAK', 'Jurkat', 'Human')])
+        peptide = self.client.get('/').context['page'].object_list[0]
+        self.assertEqual([(t.tissue, t.species) for t in peptide.tissues],
+                         [('Jurkat', 'Human'), ('Liver', 'Mouse')])
+        self.assertContains(self.client.get('/peptide/LVNEVTEFAK/'),
+                            'Jurkat (Human), Liver (Mouse)')
+
+    def test_refresh_library_runs_the_tissue_step(self):
+        from .management.commands.refresh_library import REFRESH_STEPS
+        self.assertEqual([name for name, _options in REFRESH_STEPS],
+                         ['sync_catalog', 'refresh_pathways',
+                          'refresh_tissues'])

@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      QuoteRequestItem, SyncRun)
+from .tissues import tissues_by_sequence
 from .pathways import (ancestor_trail, child_pathways,
                        most_specific_pathways_by_accession, pathway_proteins,
                        pathway_species, pathways_matching,
@@ -83,6 +84,7 @@ def search(request):
 
     page = Paginator(peptides, PAGE_SIZE).get_page(request.GET.get('page'))
     _attach_pathways(page.object_list)
+    _attach_tissues(page.object_list)
     selected_ids = set(_selection(request))
     species_options = sorted({
         part for value in PublicPeptide.objects.exclude(species='')
@@ -111,6 +113,12 @@ def _attach_pathways(peptides):
         peptide.pathways = pathways.get(peptide.uniprot_id, [])
 
 
+def _attach_tissues(peptides):
+    tissues = tissues_by_sequence([p.peptide_sequence for p in peptides])
+    for peptide in peptides:
+        peptide.tissues = tissues.get(peptide.peptide_sequence, [])
+
+
 def _bulk_filter(peptides, bulk):
     """Match a pasted target list: each token against gene, UniProt accession
     or exact sequence."""
@@ -133,6 +141,7 @@ def peptide_detail(request, sequence):
     peptide = get_object_or_404(PublicPeptide,
                                 peptide_sequence=sequence.strip().upper())
     _attach_pathways([peptide])
+    _attach_tissues([peptide])
     return render(request, 'catalog/detail.html', {
         'peptide': peptide,
         'protein_view': _protein_with_peptide_highlighted(peptide),

@@ -20,6 +20,13 @@ PQL_ADMIN_TOKEN = os.environ.get('PQL_ADMIN_TOKEN', '')
 # `manage.py sync_catalog --from-db`. The public request path never touches it.
 SYSQUAN_DB_DSN = os.environ.get('SYSQUAN_DB_DSN', '')
 
+# SysQuan's open, read-only feed of the samples each peptide is a doublet in.
+# It needs no credential, so the address can live here; the environment only
+# overrides it when SysQuan moves.
+SYSQUAN_PEPTIDE_TISSUES_URL = os.environ.get(
+    'SYSQUAN_PEPTIDE_TISSUES_URL',
+    'https://sysquan.com/core-db/api/peptide-tissues/')
+
 # Reference proteome FASTA paths (comma-separated). When set, sync_catalog
 # auto-annotates sequences it has never seen, so the nightly sync keeps new
 # peptides annotated without a manual step.
