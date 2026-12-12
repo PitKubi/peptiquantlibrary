@@ -117,9 +117,7 @@ sudo certbot --nginx -d peptiquantlibrary.com -d www.peptiquantlibrary.com
 ## 7. Nightly sync
 
 ```bash
-( crontab -l 2>/dev/null | grep -v pql-sync; \
-  echo '15 4 * * * cd /home/peter/peptiquantlibrary && set -a && . /etc/peptiquantlibrary/env && set +a && .venv/bin/python manage.py sync_catalog --from-db >> logs/sync.log 2>&1  # pql-sync' \
-) | crontab -
+bash deploy/install_schedule.sh /home/peter/peptiquantlibrary
 ```
 
 ## Remote operation (after setup)

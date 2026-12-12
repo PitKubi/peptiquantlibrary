@@ -26,6 +26,8 @@ git reset --hard FETCH_HEAD
 HEAD_AFTER=$(git rev-parse --short HEAD)
 echo "HEAD ${HEAD_BEFORE} -> ${HEAD_AFTER}"
 
+/bin/bash deploy/install_schedule.sh "$REPO_DIR"
+
 .venv/bin/pip install -q -r requirements.txt
 .venv/bin/python manage.py migrate --noinput
 .venv/bin/python manage.py collectstatic --noinput | tail -1 || echo "collectstatic failed (non-fatal)"

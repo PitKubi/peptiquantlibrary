@@ -17,6 +17,8 @@
       <td>{{ peptide.get_sequence_variant_display }}</td></tr>
   {% if peptide.kit_names %}<tr><th>Kit</th>
       <td>{{ peptide.kit_names }}</td></tr>{% endif %}
+  {% if peptide.pathways %}<tr><th>Pathways</th>
+      <td>{% for pathway in peptide.pathways %}<a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
   <tr><th>SIS (labeled)</th><td>
     {% if peptide.sis_available %}<span class="pill avail">available</span>
       {% if peptide.sis_label_tags %} &nbsp;label: {{ peptide.sis_label_tags }}{% endif %}

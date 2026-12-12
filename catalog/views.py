@@ -7,8 +7,12 @@ from django.core.paginator import Paginator
 from django.db.models import Case, Q, Value, When
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .models import (FastaAnnotation, PublicPeptide, QuoteRequest,
+from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      QuoteRequestItem, SyncRun)
+from .pathways import (ancestor_trail, child_pathways,
+                       most_specific_pathways_by_accession, pathway_proteins,
+                       pathway_species, pathways_matching,
+                       pathways_with_coverage, top_level_pathways)
 
 PAGE_SIZE = 50
 SELECTION_SESSION_KEY = 'selection'
@@ -78,6 +82,7 @@ def search(request):
         peptides = peptides.filter(species__icontains=species)
 
     page = Paginator(peptides, PAGE_SIZE).get_page(request.GET.get('page'))
+    _attach_pathways(page.object_list)
     selected_ids = set(_selection(request))
     species_options = sorted({
         part for value in PublicPeptide.objects.exclude(species='')
@@ -97,6 +102,13 @@ def search(request):
         'filtered': bool(query or bulk or availability or species),
         **_hero_stats(),
     })
+
+
+def _attach_pathways(peptides):
+    pathways = most_specific_pathways_by_accession(
+        {p.uniprot_id for p in peptides if p.uniprot_id})
+    for peptide in peptides:
+        peptide.pathways = pathways.get(peptide.uniprot_id, [])
 
 
 def _bulk_filter(peptides, bulk):
@@ -120,6 +132,7 @@ def _bulk_filter(peptides, bulk):
 def peptide_detail(request, sequence):
     peptide = get_object_or_404(PublicPeptide,
                                 peptide_sequence=sequence.strip().upper())
+    _attach_pathways([peptide])
     return render(request, 'catalog/detail.html', {
         'peptide': peptide,
         'protein_view': _protein_with_peptide_highlighted(peptide),
@@ -186,6 +199,54 @@ def _protein_with_peptide_highlighted(peptide):
         'substitution': substitution,
         'match_count': annotation.match_count,
     }
+
+
+def pathways(request):
+    query = (request.GET.get('q') or '').strip()
+    species_options = pathway_species()
+    species = request.GET.get('species') or ''
+    if species not in species_options:
+        species = species_options[0] if species_options else ''
+    covered = pathways_with_coverage().filter(species=species)
+    parent = None
+    if query:
+        listed = pathways_matching(covered, query)
+    elif request.GET.get('under'):
+        parent = get_object_or_404(Pathway, pk=request.GET['under'],
+                                   species=species)
+        listed = child_pathways(covered, parent)
+    else:
+        listed = top_level_pathways(covered)
+    return render(request, 'catalog/pathways.html', {
+        'page': Paginator(listed, PAGE_SIZE).get_page(request.GET.get('page')),
+        'query': query,
+        'species': species,
+        'species_options': species_options,
+        'parent': parent,
+        'trail': ancestor_trail(parent) if parent else [],
+        'selection_count': len(_selection(request)),
+    })
+
+
+def pathway_detail(request, stable_id):
+    pathway = get_object_or_404(Pathway, pk=stable_id)
+    proteins = pathway_proteins(pathway, set(_selection(request)))
+    monitorable = [p for p in proteins if p['peptides']]
+    monitorable_only = request.GET.get('monitorable') == '1'
+    return render(request, 'catalog/pathway.html', {
+        'pathway': pathway,
+        'trail': ancestor_trail(pathway),
+        'children': child_pathways(
+            pathways_with_coverage().filter(species=pathway.species), pathway),
+        'proteins': monitorable if monitorable_only else proteins,
+        'monitorable_only': monitorable_only,
+        'protein_total': len(proteins),
+        'protein_monitorable': len(monitorable),
+        'addable_peptide_ids': [peptide.id for protein in monitorable
+                                for peptide in protein['peptides']
+                                if not peptide.in_list],
+        'selection_count': len(_selection(request)),
+    })
 
 
 def selection(request):
@@ -314,7 +375,7 @@ def _length_histogram(public):
 
 def about(request):
     public = PublicPeptide.objects
-    last_sync = (SyncRun.objects.filter(ok=True)
+    last_sync = (SyncRun.objects.filter(ok=True, step__in=('catalog', 'publish'))
                  .order_by('-started_at').first())
     return render(request, 'catalog/about.html', {
         'selection_count': len(_selection(request)),

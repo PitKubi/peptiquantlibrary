@@ -11,7 +11,8 @@ Built after Christoph found a detail page whose highlighted region was not
 the peptide (2026-10-16): every claim the site renders is re-derived here.
 Exposed as the audit management command and GET api/admin/audit/.
 """
-from .models import FastaAnnotation, PublicPeptide
+from .accession import canonical_accession
+from .models import (FastaAnnotation, Pathway, PathwayProtein, PublicPeptide)
 from .publish import build_public_rows
 
 EXAMPLE_LIMIT = 20
@@ -36,10 +37,14 @@ def audit_catalog():
     for peptide in public:
         _check_page_coherence(peptide, annotations.get(peptide.peptide_sequence),
                               findings)
+        _check_accession_joins_pathways(peptide, findings)
+    _check_pathway_memberships_canonical(findings)
     return {
         'ok': not findings.errors,
         'public_peptides': len(public),
         'annotations_checked': len(annotations),
+        'pathways': Pathway.objects.count(),
+        'pathway_memberships': PathwayProtein.objects.count(),
         'forms': {
             'paired': sum(1 for p in public if p.sis_available and p.nat_available),
             'sis_only': sum(1 for p in public if p.sis_available and not p.nat_available),
@@ -135,6 +140,23 @@ def _check_public_vs_derived(public, findings):
         if stale:
             findings.error('published_fields_stale',
                            f'{sequence}: {", ".join(stale)}')
+
+
+def _check_accession_joins_pathways(peptide, findings):
+    """Pathways are joined on the published accession as it stands. One
+    that is not in canonical form (isoform suffix, lower case) can never
+    match a membership, so the peptide would silently show no pathways."""
+    if peptide.uniprot_id != canonical_accession(peptide.uniprot_id):
+        findings.warn('published_accession_not_canonical_no_pathways',
+                      f'{peptide.peptide_sequence}: {peptide.uniprot_id}')
+
+
+def _check_pathway_memberships_canonical(findings):
+    for accession in (PathwayProtein.objects.values_list('accession', flat=True)
+                      .distinct()):
+        if accession != canonical_accession(accession):
+            findings.error('pathway_membership_accession_not_canonical',
+                           accession)
 
 
 def _check_page_coherence(peptide, annotation, findings):

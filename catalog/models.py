@@ -158,7 +158,13 @@ class PublicPeptide(models.Model):
 class SyncRun(models.Model):
     """History of catalog syncs/publishes, surfaced by api/admin/health so a
     remote operator can tell whether the catalog is current without shell access."""
+    # The kind of run is its own field: reading it off the free-text source
+    # made every new kind of run pass for "the last library sync".
+    STEP_CHOICES = [('catalog', 'Lot sync'), ('publish', 'Publish'),
+                    ('pathways', 'Pathway refresh')]
     started_at = models.DateTimeField(auto_now_add=True)
+    step = models.CharField(max_length=20, choices=STEP_CHOICES,
+                            default='catalog', db_index=True)
     source = models.CharField(max_length=200)
     rows_seen = models.IntegerField(default=0)
     rows_created = models.IntegerField(default=0)
@@ -175,6 +181,62 @@ class SyncRun(models.Model):
     def __str__(self):
         state = 'ok' if self.ok else 'FAILED'
         return f'{self.started_at:%Y-%m-%d %H:%M} {self.source} {state}'
+
+
+class Pathway(models.Model):
+    """One Reactome pathway of a public species, mirrored whole from the
+    Reactome release files by refresh_pathways. Which peptides belong to a
+    pathway is never stored: it is the join of PathwayProtein.accession with
+    PublicPeptide.uniprot_id, so a newly published peptide is in its pathways
+    at once."""
+    stable_id = models.CharField(max_length=30, primary_key=True)
+    name = models.CharField(max_length=255, db_index=True)
+    species = models.CharField(max_length=120, db_index=True)
+    is_top_level = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return f'{self.stable_id} {self.name}'
+
+
+class PathwayRelation(models.Model):
+    """Parent to child edge of the pathway hierarchy. A pathway can have
+    several parents, so this is a graph, not a tree."""
+    parent = models.ForeignKey(Pathway, on_delete=models.CASCADE,
+                               related_name='child_links')
+    child = models.ForeignKey(Pathway, on_delete=models.CASCADE,
+                              related_name='parent_links')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['parent', 'child'],
+                                    name='unique_pathway_relation'),
+        ]
+
+
+class PathwayProtein(models.Model):
+    """A protein (canonical UniProt accession) taking part in a pathway, at
+    every level of the hierarchy, whether or not the library covers it."""
+    pathway = models.ForeignKey(Pathway, on_delete=models.CASCADE,
+                                related_name='members')
+    accession = models.CharField(max_length=50, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['pathway', 'accession'],
+                                    name='unique_pathway_protein'),
+        ]
+
+
+class ReferenceProtein(models.Model):
+    """Gene and protein name of a pathway protein, from the reference
+    proteome FASTAs, so a pathway page can name the proteins the library
+    does not cover. Reactome's files carry accessions only."""
+    accession = models.CharField(max_length=50, primary_key=True)
+    gene_name = models.CharField(max_length=100, blank=True)
+    protein_name = models.CharField(max_length=255, blank=True)
 
 
 class QuoteRequest(models.Model):

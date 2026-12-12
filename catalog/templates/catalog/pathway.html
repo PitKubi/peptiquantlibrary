@@ -1,0 +1,133 @@
+{% extends 'catalog/base.html' %}
+{% block title %}{{ pathway.name }} · PeptiQuant Library{% endblock %}
+{% block content %}
+<style>
+tr.protein.monitorable > td:first-child { border-left: 3px solid var(--navy-2); }
+tr.protein.monitorable .gene { font-weight: 700; }
+tr.protein > td { vertical-align: top; }
+table.peptides { width: auto; margin: 6px 0 4px; }
+table.peptides td { border: 0; padding: 2px 14px 2px 0; }
+tr.protein:hover table.peptides td { background: transparent; }
+.addbar { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line);
+  padding: 10px 0; margin-top: 14px; display: flex; gap: 12px; align-items: center; }
+</style>
+<p class="crumbs"><a href="/pathways/?species={{ pathway.species|urlencode }}">Pathways</a>
+  {% for ancestor in trail %}&rsaquo; <a href="/pathways/{{ ancestor.stable_id }}/">{{ ancestor.name }}</a>{% endfor %}</p>
+<h1 style="font-size:24px; margin:0 0 4px">{{ pathway.name }}</h1>
+<p class="note"><span class="copy">{{ pathway.stable_id }}</span>
+  <a href="https://reactome.org/content/detail/{{ pathway.stable_id }}" rel="noopener"
+     title="Reactome">Reactome &#8599;</a>
+  &middot; {{ pathway.species }}
+  &middot; <span class="num">{{ protein_monitorable }} / {{ protein_total }}</span> proteins covered</p>
+
+{% if children %}
+<h2>Sub-pathways</h2>
+<div class="table-scroll">
+{% include 'catalog/pathway_rows.html' with pathways=children %}
+</div>
+{% endif %}
+
+<h2>Proteins</h2>
+<div class="controls">
+  <input type="text" id="protein-filter" placeholder="Filter gene, protein or accession">
+  {% if monitorable_only %}<a href="/pathways/{{ pathway.stable_id }}/">All proteins ({{ protein_total }})</a>
+  {% else %}<a href="?monitorable=1">Covered only ({{ protein_monitorable }})</a>{% endif %}
+  <label><input type="checkbox" id="check-all"> Select all peptides</label>
+</div>
+<form method="post" action="/selection/" id="add-selected">
+{% csrf_token %}
+<input type="hidden" name="action" value="add">
+<input type="hidden" name="next" value="{{ request.get_full_path }}">
+<div class="table-scroll">
+<table id="proteins">
+<tr><th></th><th>Gene</th><th>UniProt</th><th>Protein</th><th>Peptides</th></tr>
+{% for protein in proteins %}
+<tr class="protein{% if protein.peptides %} monitorable{% endif %}" id="{{ protein.accession }}">
+  <td>{% if protein.peptides %}<input type="checkbox" class="check-protein"
+       title="Select all peptides of {{ protein.gene_name|default:protein.accession }}">{% endif %}</td>
+  <td><span class="copy gene">{{ protein.gene_name }}</span></td>
+  <td><span class="copy">{{ protein.accession }}</span>
+      <a href="https://www.uniprot.org/uniprotkb/{{ protein.accession }}" rel="noopener"
+         title="UniProt">&#8599;</a></td>
+  <td>{% if protein.protein_name %}<span class="copy">{{ protein.protein_name }}</span>{% endif %}</td>
+  <td>{% if protein.peptides %}<details class="more">
+    <summary>{{ protein.peptides|length }} peptide{{ protein.peptides|length|pluralize }}</summary>
+    <table class="peptides">
+    {% for peptide in protein.peptides %}
+    <tr>
+      <td>{% if peptide.in_list %}<span class="inlist" title="Already in your list">&#10003; in list</span>
+          {% else %}<input type="checkbox" name="peptide" value="{{ peptide.id }}">{% endif %}</td>
+      <td><a class="seq" href="/peptide/{{ peptide.peptide_sequence }}/">{{ peptide.peptide_sequence }}</a>
+          <span class="copy" data-copy="{{ peptide.peptide_sequence }}" title="Copy sequence">&#10697;</span></td>
+      <td>{% if peptide.sis_available %}<span class="pill avail">SIS</span>{% else %}<span class="pill req" title="SIS on request">SIS</span>{% endif %}
+          {% if peptide.nat_available %}<span class="pill avail">NAT</span>{% else %}<span class="pill req" title="NAT on request">NAT</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </table></details>{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+</div>
+</form>
+<form method="post" action="/selection/" id="add-all">
+{% csrf_token %}
+<input type="hidden" name="action" value="add">
+<input type="hidden" name="next" value="{{ request.get_full_path }}">
+{% for peptide_id in addable_peptide_ids %}<input type="hidden" name="peptide" value="{{ peptide_id }}">{% endfor %}
+</form>
+<div class="addbar">
+  <button type="submit" form="add-selected" id="add-selected-button">Add selected (<span id="selected-count">0</span>)</button>
+  <button type="submit" form="add-all" {% if not addable_peptide_ids %}disabled{% endif %}>Add all ({{ addable_peptide_ids|length }})</button>
+</div>
+
+<script>
+(function () {
+  var table = document.getElementById('proteins');
+  var checkAll = document.getElementById('check-all');
+  var count = document.getElementById('selected-count');
+  function peptideBoxes(scope) {
+    return (scope || table).querySelectorAll('input[name=peptide]');
+  }
+  function refresh() {
+    var boxes = peptideBoxes(), ticked = 0;
+    boxes.forEach(function (box) { if (box.checked) ticked += 1; });
+    count.textContent = ticked;
+    checkAll.checked = boxes.length > 0 && ticked === boxes.length;
+    checkAll.indeterminate = ticked > 0 && ticked < boxes.length;
+    table.querySelectorAll('tr.protein.monitorable').forEach(function (row) {
+      var own = peptideBoxes(row), on = 0;
+      own.forEach(function (box) { if (box.checked) on += 1; });
+      var head = row.querySelector('.check-protein');
+      head.disabled = own.length === 0;
+      head.checked = own.length > 0 && on === own.length;
+      head.indeterminate = on > 0 && on < own.length;
+    });
+  }
+  checkAll.addEventListener('change', function () {
+    peptideBoxes().forEach(function (box) { box.checked = checkAll.checked; });
+    refresh();
+  });
+  table.addEventListener('change', function (event) {
+    if (event.target.classList.contains('check-protein')) {
+      var row = event.target.closest('tr.protein');
+      peptideBoxes(row).forEach(function (box) { box.checked = event.target.checked; });
+      if (event.target.checked) row.querySelector('details').open = true;
+    }
+    refresh();
+  });
+  document.getElementById('protein-filter').addEventListener('input', function (event) {
+    var needle = event.target.value.trim().toLowerCase();
+    table.querySelectorAll('tr.protein').forEach(function (row) {
+      var text = row.cells[1].textContent + ' ' + row.cells[2].textContent + ' ' + row.cells[3].textContent;
+      row.hidden = needle !== '' && text.toLowerCase().indexOf(needle) < 0;
+    });
+  });
+  if (location.hash) {
+    var target = document.getElementById(location.hash.slice(1));
+    var details = target && target.querySelector('details');
+    if (details) details.open = true;
+  }
+  refresh();
+})();
+</script>
+{% endblock %}

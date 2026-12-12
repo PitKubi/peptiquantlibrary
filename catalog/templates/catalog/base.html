@@ -74,6 +74,13 @@ details.bulk summary { cursor: pointer; font-weight: 600; color: var(--navy-2); 
 .copy.copied::after { content: "copied"; position: absolute; top: -20px; left: 0;
   background: var(--ink); color: #fff; font-size: 11px; padding: 1px 7px;
   border-radius: 4px; font-family: Inter, sans-serif; }
+.crumbs { font-size: 14px; margin: 0 0 12px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+details.more summary { cursor: pointer; color: var(--navy-2); font-weight: 600;
+  white-space: nowrap; }
+details.more ul { margin: 4px 0 0; padding: 0; list-style: none;
+  white-space: normal; min-width: 240px; }
+details.more li { margin: 2px 0; }
 footer { border-top: 1px solid var(--line); margin-top: 40px; background: var(--bg-soft); }
 footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size: 13px;
   display: flex; gap: 24px; flex-wrap: wrap; }
@@ -89,6 +96,7 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
      alt="PeptiQuant Library"></a>
   <nav>
     <a href="/">Library</a>
+    <a href="/pathways/">Pathways</a>
     <a href="/about/">About</a>
     <a class="ext" href="https://peptiquantonco.com" rel="noopener">PeptiQuant Onco</a>
     <a class="cart" href="/request/">Your list{% if selection_count %} ({{ selection_count }}){% endif %}</a>

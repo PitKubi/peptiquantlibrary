@@ -1,0 +1,30 @@
+{% extends 'catalog/base.html' %}
+{% block title %}Pathways · PeptiQuant Library{% endblock %}
+{% block content %}
+<form method="get" class="controls">
+  <input class="grow" type="text" name="q" value="{{ query }}"
+         placeholder="Search pathway, gene or UniProt accession">
+  {% if species_options|length > 1 %}
+  <select name="species">
+    {% for s in species_options %}
+    <option value="{{ s }}" {% if species == s %}selected{% endif %}>{{ s }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  <button type="submit">Search</button>
+  {% if query or parent %}<a href="/pathways/?species={{ species|urlencode }}">reset</a>{% endif %}
+</form>
+{% if parent %}
+<p class="crumbs"><a href="/pathways/?species={{ species|urlencode }}">Pathways</a>
+  {% for ancestor in trail %}&rsaquo; <a href="/pathways/?species={{ species|urlencode }}&amp;under={{ ancestor.stable_id }}">{{ ancestor.name }}</a>{% endfor %}
+  &rsaquo; <a href="/pathways/{{ parent.stable_id }}/">{{ parent.name }}</a></p>
+{% endif %}
+<div class="table-scroll">
+{% include 'catalog/pathway_rows.html' with pathways=page %}
+</div>
+<div class="pager">
+  {% if page.has_previous %}<a href="?{% querystring page=page.previous_page_number %}">&larr; previous</a>{% endif %}
+  {% if page.paginator.num_pages > 1 %}<span>page {{ page.number }} / {{ page.paginator.num_pages }}</span>{% endif %}
+  {% if page.has_next %}<a href="?{% querystring page=page.next_page_number %}">next &rarr;</a>{% endif %}
+</div>
+{% endblock %}

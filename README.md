@@ -27,8 +27,12 @@ are published, the rest land in the curation report for Maria.
   health, deploy, sync, logs, quote-requests)
 - `catalog/annotation.py` — FASTA parsing and peptide-to-proteome matching
 - `catalog/publish.py` — grouping, species normalization, eligibility
+- `catalog/pathway_refresh.py`, `catalog/pathways.py` — Reactome mirror
+  (pathways, hierarchy, protein memberships) and its read side; a peptide's
+  pathways are the join on its UniProt accession, never stored
 - `catalog/sync/` — source readers (SysQuan Postgres, catalog xlsx) and upsert
-- `catalog/management/commands/` — `sync_catalog`, `annotate_from_fasta`,
+- `catalog/management/commands/` — `refresh_library` (the nightly entry
+  point: `sync_catalog --from-db`, then `refresh_pathways`), `sync_catalog`, `annotate_from_fasta`,
   `publish_catalog`, `catalog_stats`, `curation_report`, `export_catalog`,
   `import_catalog`
 - `deploy/` — deploy.sh (self-deploy), systemd unit, nginx vhost, read-only

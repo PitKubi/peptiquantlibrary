@@ -17,7 +17,7 @@ from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-API_BUILD = '2026-10-16-kit-inferred'
+API_BUILD = '2026-12-12-pathways'
 
 
 def _token_from(request):
@@ -89,12 +89,29 @@ def deploy(request):
 
 @admin_token_required
 def sync(request):
-    """POST: refresh the catalog from the SysQuan database, detached."""
+    """POST: run the scheduled library update now (lot sync from the SysQuan
+    database, then the pathway refresh), detached."""
     if request.method != 'POST':
         return JsonResponse({'error': 'POST required'}, status=405)
     manage = os.path.join(settings.BASE_DIR, 'manage.py')
     log_name = _launch_detached(
-        [sys.executable, '-u', manage, 'sync_catalog', '--from-db'], 'sync.log')
+        [sys.executable, '-u', manage, 'refresh_library'], 'sync.log')
+    return JsonResponse({'launched': True,
+                         'log': f'api/admin/logs/?file={log_name}'})
+
+
+@admin_token_required
+def refresh_pathways(request):
+    """POST: mirror the current Reactome release, detached. {"force": true}
+    reloads even when the release is unchanged. Progress:
+    GET logs/?file=pathways.log"""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'POST required'}, status=405)
+    manage = os.path.join(settings.BASE_DIR, 'manage.py')
+    argv = [sys.executable, '-u', manage, 'refresh_pathways']
+    if json.loads(request.body or b'{}').get('force'):
+        argv.append('--force')
+    log_name = _launch_detached(argv, 'pathways.log')
     return JsonResponse({'launched': True,
                          'log': f'api/admin/logs/?file={log_name}'})
 

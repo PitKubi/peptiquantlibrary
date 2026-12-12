@@ -6,6 +6,7 @@ peptides annotated without a separate step."""
 import os
 from collections import defaultdict
 
+from .accession import canonical_accession
 from .annotation import (assignment_from_matches, match_peptides,
                          single_substitution_variants)
 from .models import FastaAnnotation, SourcePeptideLot
@@ -18,8 +19,7 @@ def curated_accessions_by_sequence():
     rows = (SourcePeptideLot.objects.exclude(uniprot_id='')
             .values_list('peptide_sequence', 'uniprot_id'))
     for sequence, uniprot_id in rows:
-        mapping[sequence.strip().upper()].add(
-            uniprot_id.strip().upper().split('-')[0])
+        mapping[sequence.strip().upper()].add(canonical_accession(uniprot_id))
     return mapping
 
 

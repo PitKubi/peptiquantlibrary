@@ -92,7 +92,7 @@ done
 echo "== 6/8 migrate + first sync (reads Maria's tables, annotates, publishes)"
 sudo -u "$APP_USER" bash -c "cd $APP_DIR && set -a && . $ENV_DIR/env && set +a \
   && .venv/bin/python manage.py migrate --noinput \
-  && .venv/bin/python manage.py sync_catalog --from-db \
+  && .venv/bin/python manage.py refresh_library \
   && .venv/bin/python manage.py collectstatic --noinput >/dev/null \
   && .venv/bin/python manage.py catalog_stats"
 
@@ -106,9 +106,7 @@ chmod 440 /etc/sudoers.d/peptiquantlibrary
 cp "$APP_DIR/deploy/nginx_peptiquantlibrary.conf" /etc/nginx/sites-available/peptiquantlibrary
 ln -sf /etc/nginx/sites-available/peptiquantlibrary /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
-( sudo -u "$APP_USER" crontab -l 2>/dev/null | grep -v pql-sync; \
-  echo "15 4 * * * cd $APP_DIR && set -a && . $ENV_DIR/env && set +a && .venv/bin/python manage.py sync_catalog --from-db >> logs/sync.log 2>&1  # pql-sync" \
-) | sudo -u "$APP_USER" crontab -
+sudo -u "$APP_USER" /bin/bash "$APP_DIR/deploy/install_schedule.sh" "$APP_DIR" "$ENV_DIR/env"
 
 echo "== 8/8 TLS (needs the DNS A record already pointing here)"
 if getent hosts "$DOMAIN" | grep -q "$(curl -s -4 ifconfig.me)"; then

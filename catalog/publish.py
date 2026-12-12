@@ -180,7 +180,7 @@ def publish_catalog():
     sequence is not a plain peptide (kept out of the public page, surfaced in
     the curation report)."""
     started = time.monotonic()
-    run = SyncRun(source='publish')
+    run = SyncRun(step='publish', source='publish')
     rows, rejected, lots_seen = build_public_rows()
 
     # Upsert keyed by sequence, never delete-and-recreate: row ids (and with

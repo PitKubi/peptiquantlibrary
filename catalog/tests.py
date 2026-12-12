@@ -847,3 +847,202 @@ class SqliteConcurrencyTests(SimpleTestCase):
                     self.assertEqual(cursor.fetchone()[0], 20000)
             finally:
                 wrapper.close()
+
+
+def reactome_rows(pathways, relations, memberships):
+    """rows_reader for refresh_pathways serving the three release files from
+    in-memory fixtures instead of reactome.org."""
+    from . import pathway_refresh
+    files = {pathway_refresh.PATHWAYS_FILE: pathways,
+             pathway_refresh.RELATIONS_FILE: relations,
+             pathway_refresh.MEMBERSHIPS_FILE: memberships}
+    return lambda release, name: iter(files[name])
+
+
+HEMOSTASIS_ROWS = dict(
+    pathways=[['R-HSA-1', 'Hemostasis', 'Homo sapiens'],
+              ['R-HSA-2', 'Dissolution of Fibrin Clot', 'Homo sapiens'],
+              ['R-MMU-2', 'Dissolution of Fibrin Clot', 'Mus musculus'],
+              ['R-BTA-2', 'Dissolution of Fibrin Clot', 'Bos taurus']],
+    relations=[['R-HSA-1', 'R-HSA-2'], ['R-BTA-1', 'R-BTA-2']],
+    memberships=[
+        ['P02768', 'R-HSA-1', 'url', 'Hemostasis', 'TAS', 'Homo sapiens'],
+        ['P02768', 'R-HSA-2', 'url', 'Dissolution', 'TAS', 'Homo sapiens'],
+        ['P02768', 'R-HSA-2', 'url', 'Dissolution', 'IEA', 'Homo sapiens'],
+        ['P00747-2', 'R-HSA-2', 'url', 'Dissolution', 'TAS', 'Homo sapiens'],
+        ['P00747', 'R-HSA-1', 'url', 'Hemostasis', 'TAS', 'Homo sapiens'],
+        ['Q00001', 'R-BTA-2', 'url', 'Dissolution', 'IEA', 'Bos taurus'],
+    ])
+
+
+def load_hemostasis(release='98', **overrides):
+    from .pathway_refresh import refresh_pathways
+    return refresh_pathways(
+        release_reader=lambda: release,
+        rows_reader=reactome_rows(**{**HEMOSTASIS_ROWS, **overrides}))
+
+
+class PathwayRefreshTests(TestCase):
+    def test_mirrors_public_species_only_and_collapses_duplicates(self):
+        from .models import Pathway, PathwayProtein, PathwayRelation
+        run, changed = load_hemostasis()
+        self.assertTrue(run.ok and changed)
+        self.assertEqual(run.step, 'pathways')
+        self.assertEqual(
+            set(Pathway.objects.values_list('stable_id', 'species')),
+            {('R-HSA-1', 'Human'), ('R-HSA-2', 'Human'), ('R-MMU-2', 'Mouse')})
+        self.assertEqual(PathwayRelation.objects.count(), 1)
+        self.assertEqual(
+            set(PathwayProtein.objects.filter(pathway_id='R-HSA-2')
+                .values_list('accession', flat=True)),
+            {'P02768', 'P00747'})
+        self.assertEqual(
+            set(Pathway.objects.filter(is_top_level=True)
+                .values_list('stable_id', flat=True)),
+            {'R-HSA-1', 'R-MMU-2'})
+
+    def test_unchanged_release_is_skipped_and_new_release_replaces(self):
+        from .models import Pathway
+        load_hemostasis()
+        run, changed = load_hemostasis(pathways=[])
+        self.assertTrue(run.ok)
+        self.assertFalse(changed)
+        self.assertEqual(Pathway.objects.count(), 3)
+
+        run, changed = load_hemostasis(
+            release='99',
+            pathways=[['R-HSA-1', 'Hemostasis', 'Homo sapiens']])
+        self.assertTrue(changed)
+        self.assertEqual(
+            list(Pathway.objects.values_list('stable_id', flat=True)),
+            ['R-HSA-1'])
+
+    def test_failed_download_keeps_the_previous_mirror(self):
+        from .models import Pathway, SyncRun
+        from .pathway_refresh import refresh_pathways
+        load_hemostasis()
+
+        def broken_reader(release, name):
+            raise OSError('reactome.org unreachable')
+
+        run, changed = refresh_pathways(release_reader=lambda: '99',
+                                        rows_reader=broken_reader)
+        self.assertFalse(run.ok)
+        self.assertFalse(changed)
+        self.assertIn('unreachable', run.error)
+        self.assertEqual(Pathway.objects.count(), 3)
+        self.assertEqual(
+            SyncRun.objects.filter(step='pathways', ok=True).first().source,
+            '98')
+
+    def test_pathway_runs_do_not_pass_for_the_last_library_sync(self):
+        from .management.commands.catalog_stats import catalog_stats
+        upsert_rows([lot_row()], 'sysquan_db')
+        publish_catalog()
+        load_hemostasis()
+        stats = catalog_stats()
+        self.assertEqual(stats['last_sync']['source'], 'sysquan_db')
+        self.assertEqual(stats['last_publish']['source'], 'publish')
+        self.assertEqual(stats['last_pathway_refresh']['source'], '98')
+
+
+class PathwayPageTests(TestCase):
+    def setUp(self):
+        load_hemostasis()
+        upsert_rows([lot_row()], 'test')
+        publish_catalog()
+
+    def test_new_peptide_joins_its_pathways_without_a_refresh(self):
+        response = self.client.get('/pathways/R-HSA-2/')
+        self.assertContains(response, 'LVNEVTEFAK')
+        self.assertNotContains(response, 'EAQLPVIENK')
+        self.assertEqual(response.context['protein_monitorable'], 1)
+        self.assertEqual(response.context['protein_total'], 2)
+
+        upsert_rows([lot_row(source_key='MRMP-2', mrmp_id='MRMP-2',
+                             peptide_sequence='EAQLPVIENK',
+                             uniprot_id='P00747', gene_name='PLG')], 'test')
+        publish_catalog()
+        response = self.client.get('/pathways/R-HSA-2/')
+        self.assertContains(response, 'EAQLPVIENK')
+        self.assertEqual(response.context['protein_monitorable'], 2)
+
+    def test_covered_proteins_come_first_and_uncovered_are_listed(self):
+        proteins = self.client.get('/pathways/R-HSA-2/').context['proteins']
+        self.assertEqual([p['accession'] for p in proteins],
+                         ['P02768', 'P00747'])
+        self.assertEqual(proteins[1]['peptides'], [])
+        covered = self.client.get(
+            '/pathways/R-HSA-2/?monitorable=1').context['proteins']
+        self.assertEqual([p['accession'] for p in covered], ['P02768'])
+
+    def test_add_all_puts_the_pathway_peptides_in_the_list(self):
+        response = self.client.get('/pathways/R-HSA-2/')
+        ids = response.context['addable_peptide_ids']
+        self.assertEqual(len(ids), 1)
+        self.client.post('/selection/', {'action': 'add', 'peptide': ids,
+                                         'next': '/pathways/R-HSA-2/'})
+        response = self.client.get('/pathways/R-HSA-2/')
+        self.assertEqual(response.context['addable_peptide_ids'], [])
+        self.assertContains(response, 'in list')
+
+    def test_list_shows_top_level_then_children_with_coverage(self):
+        listed = list(self.client.get('/pathways/').context['page'])
+        self.assertEqual([p.stable_id for p in listed], ['R-HSA-1'])
+        self.assertEqual((listed[0].protein_monitorable,
+                          listed[0].protein_total), (1, 2))
+        self.assertTrue(listed[0].has_children)
+        children = list(self.client.get(
+            '/pathways/?under=R-HSA-1').context['page'])
+        self.assertEqual([p.stable_id for p in children], ['R-HSA-2'])
+
+    def test_pathways_without_a_covered_protein_are_not_listed(self):
+        listed = self.client.get('/pathways/?species=Mouse').context['page']
+        self.assertEqual(list(listed), [])
+
+    def test_search_finds_pathways_by_name_gene_and_accession(self):
+        for query in ('fibrin', 'ALB', 'P02768'):
+            listed = list(self.client.get(
+                '/pathways/', {'q': query}).context['page'])
+            self.assertIn('R-HSA-2', [p.stable_id for p in listed], query)
+
+    def test_catalog_row_lists_only_the_most_specific_pathways(self):
+        peptide = self.client.get('/').context['page'].object_list[0]
+        self.assertEqual([p.stable_id for p in peptide.pathways], ['R-HSA-2'])
+        self.assertContains(self.client.get('/peptide/LVNEVTEFAK/'),
+                            '/pathways/R-HSA-2/')
+
+    def test_audit_warns_when_an_accession_cannot_join_pathways(self):
+        from .audit import audit_catalog
+        self.assertNotIn('published_accession_not_canonical_no_pathways',
+                         audit_catalog()['warnings'])
+        upsert_rows([lot_row(uniprot_id='P02768-2')], 'test')
+        publish_catalog()
+        self.assertIn('published_accession_not_canonical_no_pathways',
+                      audit_catalog()['warnings'])
+
+
+class RefreshLibraryTests(TestCase):
+    def test_a_failed_step_does_not_stop_the_next_one(self):
+        from unittest import mock
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        calls = []
+
+        def fake_call_command(name, **options):
+            calls.append(name)
+            if name == 'sync_catalog':
+                raise CommandError('SYSQUAN_DB_DSN is not set')
+
+        with mock.patch(
+                'catalog.management.commands.refresh_library.call_command',
+                fake_call_command):
+            with self.assertRaises(CommandError):
+                call_command('refresh_library')
+        self.assertEqual(calls, ['sync_catalog', 'refresh_pathways'])
+
+    @override_settings(PQL_ADMIN_TOKEN='sekret')
+    def test_refresh_pathways_endpoint_is_token_gated(self):
+        self.assertEqual(
+            self.client.post('/api/admin/refresh-pathways/').status_code, 403)

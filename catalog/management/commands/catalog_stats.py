@@ -3,14 +3,15 @@ import json
 from django.core.management.base import BaseCommand
 from django.db.models import Count
 
-from catalog.models import (FastaAnnotation, PublicPeptide, QuoteRequest,
+from catalog.models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                             SourcePeptideLot, SyncRun)
 
 
 def catalog_stats():
     public = PublicPeptide.objects
-    last_sync = SyncRun.objects.exclude(source='publish').first()
-    last_publish = SyncRun.objects.filter(source='publish').first()
+    last_sync = SyncRun.objects.filter(step='catalog').first()
+    last_publish = SyncRun.objects.filter(step='publish').first()
+    last_pathway_refresh = SyncRun.objects.filter(step='pathways').first()
     published_sequences = public.values_list('peptide_sequence', flat=True)
     return {
         'public_peptides': public.count(),
@@ -38,6 +39,8 @@ def catalog_stats():
         'quote_requests_new': QuoteRequest.objects.filter(status='new').count(),
         'last_sync': _run_summary(last_sync),
         'last_publish': _run_summary(last_publish),
+        'last_pathway_refresh': _run_summary(last_pathway_refresh),
+        'pathways': Pathway.objects.count(),
     }
 
 

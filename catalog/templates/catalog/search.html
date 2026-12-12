@@ -60,7 +60,7 @@ Click a sequence for details; click &#10697; or any other value to copy it.</p>
 <tr><th><input type="checkbox" id="check-page" title="Select all on this page"></th>
     <th>Peptide</th><th>Gene</th><th>UniProt</th>
     <th>Protein</th><th>WT/MT</th><th class="opt">Kit</th>
-    <th class="opt">Species</th><th>SIS</th><th>NAT</th></tr>
+    <th class="opt">Species</th><th class="opt">Pathways</th><th>SIS</th><th>NAT</th></tr>
 {% for p in page %}
 <tr>
   <td>{% if p.id in selected_ids %}<span class="inlist" title="Already in your list">&#10003; in list</span>
@@ -77,13 +77,17 @@ Click a sequence for details; click &#10697; or any other value to copy it.</p>
   <td>{{ p.get_sequence_variant_display }}</td>
   <td class="opt">{{ p.kit_names }}</td>
   <td class="opt">{{ p.species }}</td>
+  <td class="opt">{% if p.pathways %}<details class="more">
+      <summary title="Pathways">{{ p.pathways|length }}</summary>
+      <ul>{% for pathway in p.pathways %}<li><a href="/pathways/{{ pathway.stable_id }}/">{{ pathway.name }}</a></li>{% endfor %}</ul>
+      </details>{% endif %}</td>
   <td>{% if p.sis_available %}<span class="pill avail">available{% if p.sis_label_tags %} {{ p.sis_label_tags }}{% endif %}</span>
       {% else %}<span class="pill req">on request</span>{% endif %}</td>
   <td>{% if p.nat_available %}<span class="pill avail">available</span>
       {% else %}<span class="pill req">on request</span>{% endif %}</td>
 </tr>
 {% empty %}
-<tr><td colspan="10">No peptides match. Any peptide can be synthesized on
+<tr><td colspan="11">No peptides match. Any peptide can be synthesized on
 request; <a href="/request/">send us the targets</a>.</td></tr>
 {% endfor %}
 </table>
