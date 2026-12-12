@@ -27,6 +27,7 @@ header img.logo { height: 38px; display: block; }
 header nav { display: flex; gap: 20px; align-items: center; flex: 1; }
 header nav a { color: var(--navy); text-decoration: none; font-weight: 600; font-size: 14px; }
 header nav a.ext::after { content: " \2197"; }
+header a.partner img { height: 40px; display: block; }
 a.cart { margin-left: auto; background: var(--navy-2); color: #fff; text-decoration: none;
          padding: 7px 14px; border-radius: 6px; font-weight: 600; font-size: 14px; }
 .hero { background: linear-gradient(120deg, var(--navy), var(--navy-2)); color: #fff; }
@@ -94,6 +95,8 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
   header nav { order: 3; flex: 1 0 100%; gap: 0; justify-content: space-between;
     border-top: 1px solid var(--line); overflow-x: auto; }
   header nav a { padding: 10px 2px; white-space: nowrap; }
+  header a.partner { margin-left: auto; }
+  header a.partner img { height: 30px; }
   .hero .inner { padding: 16px 14px; }
   .hero h1 { font-size: 21px; }
   .hero .note { font-size: 13px; }
@@ -138,6 +141,8 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
     <a href="/about/">About</a>
     <a class="ext" href="https://peptiquantonco.com" rel="noopener">PeptiQuant Onco</a>
   </nav>
+  <a class="partner" href="https://sysquan.com" rel="noopener" title="SysQuan"><img
+     src="{% static 'catalog/SysQuan_logo.png' %}" alt="SysQuan"></a>
   <a class="cart" href="/request/">Your list{% if selection_count %} ({{ selection_count }}){% endif %}</a>
 </div></header>
 {% block hero %}{% endblock %}
@@ -145,6 +150,7 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
 <footer><div class="inner">
   <span>PeptiQuant Library &middot; synthetic proteotypic peptides by MRM Proteomics</span>
   <a href="https://peptiquantonco.com" rel="noopener">PeptiQuant Onco</a>
+  <a href="https://sysquan.com" rel="noopener">SysQuan</a>
   <a href="https://www.mrmproteomics.com" rel="noopener">mrmproteomics.com</a>
 </div></footer>
 <script>
