@@ -9,6 +9,7 @@ from collections import defaultdict
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Count
 
 from .models import PeptideTissue, PublicPeptide, SyncRun
 
@@ -73,3 +74,43 @@ def tissue_names():
 
 def sequences_measured_in(tissue):
     return PeptideTissue.objects.filter(tissue=tissue).values('peptide_sequence')
+
+
+def _catalog_tissue_rows():
+    return PeptideTissue.objects.filter(
+        peptide_sequence__in=PublicPeptide.objects.values('peptide_sequence')
+    ).order_by()
+
+
+def measured_peptide_count():
+    return (_catalog_tissue_rows().values('peptide_sequence')
+            .distinct().count())
+
+
+def measured_protein_count():
+    """Library proteins with at least one peptide sequence found in SysQuan."""
+    return (PublicPeptide.objects.exclude(uniprot_id='')
+            .filter(peptide_sequence__in=PeptideTissue.objects.values(
+                'peptide_sequence'))
+            .values('uniprot_id').distinct().count())
+
+
+def tissue_summary_by_species():
+    """Per sample species: how many tissues or cell lines, and how many
+    library sequences were found in them."""
+    return list(_catalog_tissue_rows().values('species')
+                .annotate(tissues=Count('tissue', distinct=True),
+                          sequences=Count('peptide_sequence', distinct=True))
+                .order_by('-tissues', 'species'))
+
+
+def peptide_counts_by_tissue():
+    """Library sequences found in each tissue, most first; pct is of the
+    best covered tissue, for bar lengths."""
+    rows = list(_catalog_tissue_rows().values('tissue', 'species')
+                .annotate(count=Count('peptide_sequence', distinct=True))
+                .order_by('-count', 'tissue'))
+    peak = max((row['count'] for row in rows), default=1)
+    for row in rows:
+        row['pct'] = round(100 * row['count'] / peak, 1)
+    return rows

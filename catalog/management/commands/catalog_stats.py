@@ -2,6 +2,7 @@ import json
 
 from django.core.management.base import BaseCommand
 from django.db.models import Count
+from catalog.tissues import measured_peptide_count
 
 from catalog.models import (FastaAnnotation, Pathway, PathwayDiagram,
                             PeptideTissue,
@@ -48,9 +49,7 @@ def catalog_stats():
             SyncRun.objects.filter(step='diagrams').first()),
         'pathway_diagrams': PathwayDiagram.objects.count(),
         'last_tissue_refresh': _run_summary(last_tissue_refresh),
-        'peptides_with_tissues': (PeptideTissue.objects.filter(
-            peptide_sequence__in=published_sequences)
-            .values('peptide_sequence').distinct().count()),
+        'peptides_with_tissues': measured_peptide_count(),
     }
 
 
