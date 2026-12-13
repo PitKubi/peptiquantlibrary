@@ -954,15 +954,13 @@ class PathwayPageTests(TestCase):
         upsert_rows([lot_row()], 'test')
         publish_catalog()
 
-    def test_about_shows_coverage_per_pathway_area(self):
+    def test_about_counts_pathways_holding_a_library_protein(self):
         context = self.client.get('/about/').context
         self.assertEqual(context['proteins_in_a_pathway'], 1)
         coverage = context['pathway_coverage']
         self.assertEqual(coverage['species'], 'Human')
-        self.assertEqual(coverage['proteins'], 1)
-        self.assertEqual([(p.stable_id, p.protein_monitorable, p.protein_total,
-                           p.percent_monitorable) for p in coverage['areas']],
-                         [('R-HSA-1', 1, 2, 50.0)])
+        self.assertEqual(coverage['pathways_covered'], 2)
+        self.assertEqual(coverage['pathways_total'], 2)
 
     def test_library_filters_by_pathway_keyword(self):
         self.assertEqual(self.client.get('/', {'pathway': 'FIBRIN clot'})
@@ -1105,7 +1103,7 @@ class TissueTests(TestCase):
             list(PeptideTissue.objects.values_list('tissue', flat=True)),
             ['Kidney'])
 
-    def test_about_counts_library_peptides_per_tissue(self):
+    def test_about_counts_sequences_and_proteins_measured_in_sysquan(self):
         self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse'),
                        ('LVNEVTEFAK', 'Jurkat', 'Human')])
         context = self.client.get('/about/').context
@@ -1114,9 +1112,6 @@ class TissueTests(TestCase):
         self.assertEqual(sorted((row['species'], row['tissues'], row['sequences'])
                                 for row in context['tissue_species']),
                          [('Human', 1, 1), ('Mouse', 1, 1)])
-        self.assertEqual([(row['tissue'], row['count'])
-                          for row in context['tissue_counts']],
-                         [('Jurkat', 1), ('Liver', 1)])
 
     def test_library_filters_by_tissue(self):
         self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse')])

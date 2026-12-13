@@ -15,11 +15,11 @@ from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
 from .pathway_diagrams import diagram_overlay, diagram_svg_path
 from .pathway_refresh import mirrored_release
 from .tissues import (measured_peptide_count, measured_protein_count,
-                      peptide_counts_by_tissue, tissue_summary_by_species,
+                      tissue_summary_by_species,
                       sequences_measured_in, tissue_names,
                       tissues_by_sequence)
 from .pathways import (accessions_in_pathways_named, ancestor_trail,
-                       child_pathways, pathway_area_coverage,
+                       child_pathways, pathway_coverage_summary,
                        proteins_in_a_pathway_count,
                        most_specific_pathways_by_accession,
                        pathway_peptide_ids, pathway_proteins,
@@ -446,10 +446,9 @@ def about(request):
         'last_sync': last_sync.started_at if last_sync else None,
         'reactome_release': mirrored_release(),
         'proteins_in_a_pathway': proteins_in_a_pathway_count(),
-        'pathway_coverage': pathway_area_coverage(),
+        'pathway_coverage': pathway_coverage_summary(),
         'measured_peptides': measured_peptide_count(),
         'measured_proteins': measured_protein_count(),
         'tissue_species': tissue_summary_by_species(),
-        'tissue_counts': peptide_counts_by_tissue(),
         **_hero_stats(),
     })

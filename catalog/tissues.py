@@ -102,15 +102,3 @@ def tissue_summary_by_species():
                 .annotate(tissues=Count('tissue', distinct=True),
                           sequences=Count('peptide_sequence', distinct=True))
                 .order_by('-tissues', 'species'))
-
-
-def peptide_counts_by_tissue():
-    """Library sequences found in each tissue, most first; pct is of the
-    best covered tissue, for bar lengths."""
-    rows = list(_catalog_tissue_rows().values('tissue', 'species')
-                .annotate(count=Count('peptide_sequence', distinct=True))
-                .order_by('-count', 'tissue'))
-    peak = max((row['count'] for row in rows), default=1)
-    for row in rows:
-        row['pct'] = round(100 * row['count'] / peak, 1)
-    return rows

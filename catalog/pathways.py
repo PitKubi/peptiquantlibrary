@@ -14,9 +14,9 @@ def library_accessions():
     return PublicPeptide.objects.exclude(uniprot_id='').values('uniprot_id')
 
 
-def pathways_with_protein_counts():
-    """Every pathway with protein_total, protein_monitorable and
-    has_children, best covered first."""
+def pathways_with_coverage():
+    """Pathways holding at least one monitorable protein, each with
+    protein_total, protein_monitorable and has_children, best covered first."""
     return (Pathway.objects
             .annotate(protein_total=Count('members'),
                       protein_monitorable=Count(
@@ -24,12 +24,8 @@ def pathways_with_protein_counts():
                           filter=Q(members__accession__in=library_accessions())),
                       has_children=Exists(PathwayRelation.objects.filter(
                           parent=OuterRef('pk'))))
+            .filter(protein_monitorable__gt=0)
             .order_by('-protein_monitorable', 'name'))
-
-
-def pathways_with_coverage():
-    """Pathways holding at least one monitorable protein."""
-    return pathways_with_protein_counts().filter(protein_monitorable__gt=0)
 
 
 def top_level_pathways(covered):
@@ -163,28 +159,21 @@ def library_proteins_in_pathways_by_species():
                 .annotate(Count('accession', distinct=True)))
 
 
-def pathway_area_coverage():
-    """Coverage of the top-level pathways of the species whose pathways hold
-    most library proteins, uncovered areas included, or None before the first
+def pathway_coverage_summary():
+    """Pathways holding a library protein, of all pathways, for the species
+    whose pathways hold most library proteins; None before the first
     pathway refresh.
 
     One species, not all: pathways join by UniProt accession and a peptide
     conserved across species carries one accession only, so the other
-    species' pathways would show a coverage far below what the library can
-    monitor there."""
+    species' count would read far below what the library can monitor."""
     proteins_by_species = library_proteins_in_pathways_by_species()
     if not proteins_by_species:
         return None
     species = max(proteins_by_species, key=proteins_by_species.get)
-    in_species = pathways_with_protein_counts().filter(species=species)
-    areas = list(top_level_pathways(in_species))
-    for area in areas:
-        area.percent_monitorable = round(
-            100 * area.protein_monitorable / area.protein_total, 1)
     return {
         'species': species,
-        'proteins': proteins_by_species[species],
-        'areas': areas,
-        'pathways_covered': in_species.filter(protein_monitorable__gt=0).count(),
-        'pathways_total': in_species.count(),
+        'pathways_covered': pathways_with_coverage().filter(
+            species=species).count(),
+        'pathways_total': Pathway.objects.filter(species=species).count(),
     }
