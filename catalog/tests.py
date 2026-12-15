@@ -6,7 +6,7 @@ from django.db import connections
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from .annotation import assignment_from_matches, match_peptides
-from .models import (FastaAnnotation, PublicPeptide, QuoteRequest,
+from .models import (FastaAnnotation, Pathway, PublicPeptide, QuoteRequest,
                      SourcePeptideLot)
 from .publish import normalize_species, publish_catalog
 from .sync.sources import normalize_label_tag, rows_from_xlsx
@@ -968,6 +968,24 @@ class PathwayPageTests(TestCase):
         self.assertEqual(self.client.get('/', {'pathway': 'no such pathway'})
                          .context['page'].paginator.count, 0)
 
+    def test_picked_pathway_matches_its_exact_name_only(self):
+        def count(**params):
+            return (self.client.get('/', params)
+                    .context['page'].paginator.count)
+        name = Pathway.objects.get(pk='R-HSA-2').name
+        self.assertEqual(count(pathway_name=name), 1)
+        self.assertEqual(count(pathway_name=name[:-1]), 0)
+        self.assertEqual(count(pathway=name[:-1]), 1)
+
+    def test_pathway_names_offer_only_pathways_with_a_library_protein(self):
+        def offered():
+            return self.client.get('/pathways/names.json').json()[0]['options']
+        self.assertEqual(offered(), sorted(
+            Pathway.objects.filter(species='Human')
+            .values_list('name', flat=True), key=str.casefold))
+        PublicPeptide.objects.all().delete()
+        self.assertEqual(offered(), [])
+
     def test_new_peptide_joins_its_pathways_without_a_refresh(self):
         response = self.client.get('/pathways/R-HSA-2/')
         self.assertContains(response, 'LVNEVTEFAK')
@@ -1119,7 +1137,14 @@ class TissueTests(TestCase):
             self.client.get('/?tissue=Liver').context['page'].paginator.count, 1)
         self.assertEqual(
             self.client.get('/?tissue=Kidney').context['page'].paginator.count, 0)
-        self.assertContains(self.client.get('/'), '<option value="Liver"')
+
+    def test_tissue_filter_groups_tissues_and_cell_lines(self):
+        self._refresh([('LVNEVTEFAK', 'Liver', 'Mouse'),
+                       ('LVNEVTEFAK', 'Brain stem', 'Mouse'),
+                       ('LVNEVTEFAK', 'Jurkat', 'Human')])
+        self.assertEqual(self.client.get('/').context['sample_groups'], [
+            {'name': 'Tissues', 'options': ['Brain stem', 'Liver']},
+            {'name': 'Cell lines', 'options': ['Jurkat']}])
 
     def test_failed_fetch_keeps_previous_tissues_and_records_the_failure(self):
         from .models import PeptideTissue

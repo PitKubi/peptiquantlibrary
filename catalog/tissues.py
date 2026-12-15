@@ -67,9 +67,23 @@ def tissues_by_sequence(sequences):
     return tissues
 
 
-def tissue_names():
-    return list(PeptideTissue.objects.order_by('tissue')
-                .values_list('tissue', flat=True).distinct())
+def is_cell_line_species(species):
+    """SysQuan's feed holds mouse tissues and human cell lines only: it leaves
+    out every human sample measured against a mouse standard, which is what a
+    human tissue is. The species therefore says which of the two a sample is
+    (Peter 2026-12-12: no sample-kind field)."""
+    return species == 'Human'
+
+
+def sample_names_by_kind():
+    """Measured sample names as the option groups of the library filter."""
+    tissues, cell_lines = set(), set()
+    for name, species in (PeptideTissue.objects.order_by()
+                          .values_list('tissue', 'species').distinct()):
+        (cell_lines if is_cell_line_species(species) else tissues).add(name)
+    return [{'name': label, 'options': sorted(names, key=str.casefold)}
+            for label, names in (('Tissues', tissues),
+                                 ('Cell lines', cell_lines)) if names]
 
 
 def sequences_measured_in(tissue):

@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Case, Q, Value, When
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 
@@ -16,10 +16,12 @@ from .pathway_diagrams import diagram_overlay, diagram_svg_path
 from .pathway_refresh import mirrored_release
 from .tissues import (measured_peptide_count, measured_protein_count,
                       tissue_summary_by_species,
-                      sequences_measured_in, tissue_names,
+                      sample_names_by_kind, sequences_measured_in,
                       tissues_by_sequence)
-from .pathways import (accessions_in_pathways_named, ancestor_trail,
-                       child_pathways, pathway_coverage_summary,
+from .pathways import (accessions_in_pathway_called,
+                       accessions_in_pathways_named, ancestor_trail,
+                       child_pathways, covered_pathway_names,
+                       pathway_coverage_summary,
                        proteins_in_a_pathway_count,
                        most_specific_pathways_by_accession,
                        pathway_peptide_ids, pathway_proteins,
@@ -56,6 +58,7 @@ def search(request):
     availability = request.GET.get('availability') or ''
     species = request.GET.get('species') or ''
     bulk = (request.GET.get('bulk') or '').strip()
+    pathway_name = request.GET.get('pathway_name') or ''
     pathway_keyword = (request.GET.get('pathway') or '').strip()
     tissue = request.GET.get('tissue') or ''
 
@@ -94,7 +97,10 @@ def search(request):
         # Component match, not equality: a conserved "Human + Mouse" peptide
         # belongs in both the Human and the Mouse filter.
         peptides = peptides.filter(species__icontains=species)
-    if pathway_keyword:
+    if pathway_name:
+        peptides = peptides.filter(
+            uniprot_id__in=accessions_in_pathway_called(pathway_name))
+    elif pathway_keyword:
         peptides = peptides.filter(
             uniprot_id__in=accessions_in_pathways_named(pathway_keyword))
     if tissue:
@@ -118,13 +124,14 @@ def search(request):
         'availability': availability,
         'species': species,
         'species_options': species_options,
+        'pathway_name': pathway_name,
         'pathway_keyword': pathway_keyword,
         'tissue': tissue,
-        'tissue_options': tissue_names(),
+        'sample_groups': sample_names_by_kind(),
         'unmatched_tokens': unmatched_tokens,
         'selection_count': len(_selection(request)),
         'filtered': bool(query or bulk or availability or species
-                         or pathway_keyword or tissue),
+                         or pathway_name or pathway_keyword or tissue),
         **_hero_stats(),
     })
 
@@ -258,6 +265,12 @@ def pathways(request):
         'trail': ancestor_trail(parent) if parent else [],
         'selection_count': len(_selection(request)),
     })
+
+
+def pathway_names(request):
+    """Option groups of the library's pathway filter."""
+    return JsonResponse([{'name': '', 'options': covered_pathway_names()}],
+                        safe=False)
 
 
 def pathway_detail(request, stable_id):

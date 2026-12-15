@@ -140,6 +140,18 @@ def accessions_in_pathways_named(keyword):
         | Q(pathway__stable_id__iexact=keyword)).values('accession')
 
 
+def accessions_in_pathway_called(name):
+    """Accessions of every protein in the pathway of exactly this name, in
+    every species that has it."""
+    return PathwayProtein.objects.filter(pathway__name=name).values('accession')
+
+
+def covered_pathway_names():
+    """Names a library filter can offer without ever finding nothing."""
+    return sorted(set(pathways_with_coverage().values_list('name', flat=True)),
+                  key=str.casefold)
+
+
 def pathway_peptide_ids(pathway):
     return PublicPeptide.objects.filter(
         uniprot_id__in=PathwayProtein.objects.filter(pathway=pathway)

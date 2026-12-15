@@ -56,6 +56,21 @@ input[type=text], input[type=email], select, textarea {
   padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
   font: inherit; color: var(--ink); }
 input[type=text].grow { flex: 1; min-width: 260px; }
+/* Dropdown that narrows while typing (combobox.js). */
+.combo { position: relative; flex: 0 1 240px; }
+.combo input { width: 100%; padding-right: 28px; text-overflow: ellipsis; }
+.combo input::placeholder { color: var(--ink); opacity: 1; }
+.combo::after { content: ""; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px;
+  border: solid var(--ink); border-width: 0 1.5px 1.5px 0; pointer-events: none;
+  transform: translateY(-70%) rotate(45deg); }
+.combo ul { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; margin: 0; padding: 4px 0;
+  list-style: none; min-width: 100%; width: max-content; max-width: min(460px, calc(100vw - 28px));
+  max-height: 320px; overflow-y: auto; overscroll-behavior: contain; background: #fff;
+  border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.combo li { padding: 6px 12px; font-size: 14px; }
+.combo li[role=option] { cursor: pointer; }
+.combo li[role=option].active { background: #e8eefb; }
+.combo li[role=presentation] { font-weight: 700; color: var(--navy); background: var(--bg-soft); }
 button, .btn { padding: 8px 18px; border: 0; border-radius: 6px; background: var(--navy-2);
   color: #fff; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 button:hover, .btn:hover { background: var(--navy); }
@@ -110,6 +125,7 @@ footer .inner { max-width: 1150px; margin: 0 auto; padding: 18px 16px; font-size
   .hero .stats b { font-size: 19px; }
   main { padding: 14px 14px 56px; }
   .controls select, .controls button { flex: 1; }
+  .combo { flex: 1 0 100%; }
   input[type=text].grow { min-width: 0; flex: 1 0 100%; }
   .hint { display: none; }
 

@@ -8,6 +8,7 @@ urlpatterns = [
     path('pathways/', views.pathways, name='pathways'),
     path('pathways/diagram/<str:stable_id>.svg', views.pathway_diagram_svg,
          name='pathway_diagram_svg'),
+    path('pathways/names.json', views.pathway_names, name='pathway_names'),
     path('pathways/<str:stable_id>/', views.pathway_detail,
          name='pathway_detail'),
     path('selection/', views.selection, name='selection'),
