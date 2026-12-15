@@ -47,6 +47,7 @@
   function setUpCombobox(combo, index) {
     var input = combo.querySelector('input');
     var acceptsKeyword = Boolean(input.dataset.keywordName);
+    var openButton = document.createElement('button');
     var list = document.createElement('ul');
     var groupsPromise = null;
     var typed = '';
@@ -57,6 +58,12 @@
     list.hidden = true;
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', input.getAttribute('aria-label'));
+    openButton.type = 'button';
+    openButton.tabIndex = -1;
+    openButton.title = 'Show list';
+    openButton.setAttribute('aria-label',
+                            'Show list: ' + input.getAttribute('aria-label'));
+    combo.appendChild(openButton);
     combo.appendChild(list);
     input.setAttribute('role', 'combobox');
     input.setAttribute('aria-autocomplete', 'list');
@@ -138,8 +145,21 @@
     }
 
     input.addEventListener('focus', function () { input.select(); });
+    function openWholeList() {
+      typed = '';
+      open();
+    }
+
     input.addEventListener('click', function () {
-      if (list.hidden) { typed = ''; open(); }
+      input.inputMode = 'text';
+      if (list.hidden) openWholeList();
+    });
+    openButton.addEventListener('click', function () {
+      if (!list.hidden) { close(); return; }
+      // Browsing the list on a phone must not raise the keyboard over it.
+      input.inputMode = 'none';
+      input.focus();
+      openWholeList();
     });
     input.addEventListener('input', function () {
       typed = input.value.trim();
@@ -162,7 +182,7 @@
       }
     });
     input.addEventListener('blur', function () {
-      if (typed || !input.value) {
+      if (input.value !== lastValid) {
         if (acceptsKeyword || !input.value) {
           accept(input.value.trim(), acceptsKeyword);
         } else {
@@ -172,9 +192,11 @@
       }
       close();
     });
-    // mousedown would blur the field before the click reaches the row.
-    list.addEventListener('mousedown', function (event) {
-      event.preventDefault();
+    // mousedown would blur the field before the click arrives.
+    [list, openButton].forEach(function (element) {
+      element.addEventListener('mousedown', function (event) {
+        event.preventDefault();
+      });
     });
     list.addEventListener('click', function (event) {
       var row = event.target.closest('[role=option]');
